@@ -1,34 +1,78 @@
 import pygame
 
+COLUMNS = 10
 ROWS = 20
-FALL_INTERVAL_MS = 1000    
+
 FPS = 60
 
 
-def fall_one_row(row):
-    # 讓方塊往下移一列。
-    return row + 1
+def is_position_valid(shape, piece_x, piece_y):
+    """
+    檢查方塊目前的位置是否合法。
+    只有形狀陣列中數字為 1 的格子需要檢查。
+    """
 
+    for shape_row in range(len(shape)):
+        for shape_column in range(len(shape[shape_row])):
+            if shape[shape_row][shape_column] == 0:
+                continue
+
+            board_column = piece_x + shape_column
+            board_row = piece_y + shape_row
+
+            # 檔案左、右邊界
+            if board_column < 0 or board_column >= COLUMNS:
+                return False
+
+            # 檔案上、下邊界
+            if board_row < 0 or board_row >= ROWS:
+                return False
+
+    return True
+
+def drop(piece_x, piece_y, current_shape):
+    new_y = piece_y + 1
+
+    if is_position_valid(
+        current_shape,
+        piece_x,
+        new_y
+    ):
+        piece_y = new_y
+    else:
+        print("方塊已經碰到底部")
+    return piece_y, 0
 
 def main():
     pygame.init()
+
+    fall_interval = 1000
+    fall_time = 0
+
+    current_shape = SHAPES["T"] #SHAPES=方塊 
+    piece_x = 3
+    piece_y = 2
+
     clock = pygame.time.Clock()
+    running = True
 
-    block_row = 0    #初始方塊行數
-    last_fall_time = pygame.time.get_ticks()    #紀錄時間
 
-    try:
-        while block_row < ROWS - 1:    #當方塊行數還不到最底時
-            clock.tick(FPS)
-            current_time = pygame.time.get_ticks()    
-
-            if current_time - last_fall_time >= FALL_INTERVAL_MS:    #每一秒下落一次20秒後結束下落，若20秒-紀錄下落時間>=1秒則繼續執行下落
-                block_row = fall_one_row(block_row)
-                last_fall_time = current_time
-
-    finally:
-        pygame.quit()
-
+    while running:
+        # 讀取事件      
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                running = False
+        if fall_time >= fall_interval:
+            piece_y, fall_time = drop(
+                piece_x,
+                piece_y,
+                current_shape
+            )
+        # 每秒最多更新 60 次
+        elapsed_time = clock.tick(FPS)
+        fall_time += elapsed_time
+        
+    pygame.quit()
 
 if __name__ == "__main__":
     main()
