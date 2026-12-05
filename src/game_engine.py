@@ -1,5 +1,5 @@
 import pygame
-
+#需引用方塊類型的檔案來引入方塊到負責下落的函式裡
 COLUMNS = 10
 ROWS = 20
 
