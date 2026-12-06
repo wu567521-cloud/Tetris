@@ -1,0 +1,80 @@
+# 核心模組使用說明文件
+
+本文件說明目前已實作完成的核心邏輯函式（位於 `src/game_engine.py` 與 `src/block_handler.py`），供主程式（`main.py`）與介面模組（`ui.py`）呼叫使用。
+
+---
+
+## 1. 環境與地圖處理 (`src/game_engine.py`)
+
+### 1.1 初始化 30×30 十字地圖：`create_cross_board()`
+建立遊戲專用的 30×30 二維陣列地圖，中間 10×10 為核心重疊區，上下左右各延伸 10 格通道。
+* **接收參數**：無
+* **回傳值**：`list[list[int]]`（30×30 二維整數陣列）
+  * `-1`：四個角落的牆壁禁區（方塊不可進入）。
+  * `0`：可通行的空白格子。
+* **使用範例**：
+  ```python
+  from game_engine import create_cross_board
+
+  board = create_cross_board()
+  ```
+
+### 1.2 環境物理與地圖旋轉：`process_environment(board, should_rotate=False)`
+負責處理每 20 秒的順時針 90 度地圖旋轉，以及場上所有特殊方塊的重力物理效果。
+* **接收參數**：
+  * `board` (`list[list[int]]`)：目前的 30×30 遊戲地圖陣列。
+  * `should_rotate` (`bool`)：是否觸發地圖順時針旋轉 90 度（預設為 `False`）。
+* **運作規則**：
+  * 當 `should_rotate=True` 時，整個 30×30 矩陣會順時針旋轉 90 度。
+  * **流沙（編碼個位數 `3`）**：受重力影響，只要正下方格子為 `0`，就會自動往下滑落一格。
+  * **正常方塊（`1`）與鉚釘（`2`）**：旋轉後黏在原地不動，不受單格重力影響。
+* **回傳值**：`list[list[int]]`（更新狀態後的 30×30 地圖陣列）
+* **使用範例**：
+  ```python
+  from game_engine import process_environment
+
+  # 一般幀數（僅處理流沙下落）
+  board = process_environment(board, should_rotate=False)
+
+  # 每滿 20 秒時（執行地圖旋轉 + 流沙下落）
+  board = process_environment(board, should_rotate=True)
+  ```
+
+---
+
+## 2. 方塊控制與存取 (`src/game_engine.py`)
+
+### 2.1 方塊下落測試：`fall_one_row(row)`
+計算方塊在時間間隔到達後，往下移動一列的座標位置。
+* **接收參數**：`row` (`int`)：方塊目前的列數（Row 索引）。
+* **回傳值**：`int`（更新後的列數 `row + 1`）。
+* **使用範例**：
+  ```python
+  from game_engine import fall_one_row
+
+  current_row = fall_one_row(current_row)
+  ```
+
+### 2.2 方塊存取（Hold 暫存區）：`hold_block(current_block, is_hold)`
+讓玩家將目前正在操控的方塊存入暫存區，或與暫存區內已有的方塊進行交換。
+* **接收參數**：
+  * `current_block` (`list[int]`)：玩家目前正在操控的單一方塊資料陣列。
+  * `is_hold` (`bool`)：玩家是否按下暫存按鍵（`True` 執行存取，`False` 不動作）。
+* **回傳值**：`list[int]`
+  * 若 `is_hold=False`：原封不動回傳 `current_block`。
+  * 若暫存區原本為空：將方塊存入並回傳空陣列 `[]`（通知主程式需生成下一個新方塊）。
+  * 若暫存區已有方塊：回傳原本暫存區內的方塊，並將 `current_block` 存入替換。
+* **注意事項**：主程式端應搭配布林變數（如 `can_hold`）限制每回合落地前僅能交換一次，避免無限切換。
+* **使用範例**：
+  ```python
+  from game_engine import hold_block
+
+  # 當玩家按下 Hold 鍵時
+  result_block = hold_block(active_block, is_hold=True)
+  if result_block == []:
+      # 倉庫原本是空的，呼叫生成器產生新方塊
+      active_block = spawn_new_block()
+  else:
+      # 取得交換出來的方塊
+      active_block = result_block
+  ```

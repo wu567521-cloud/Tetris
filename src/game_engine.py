@@ -1,34 +1,52 @@
-import pygame
+def create_cross_board():
+    board = [[-1 for _ in range(30)] for _ in range(30)]
+    for r in range(30):
+        for c in range(30):
+            if (10 <= r < 20) or (10 <= c < 20):
+                board[r][c] = 0
+    return board
 
-ROWS = 20
-FALL_INTERVAL_MS = 1000    
-FPS = 60
+def rotate_board_clockwise(board):
+    return [list(row) for row in zip(*board[::-1])]
 
+def process_environment(board, should_rotate=False):
+    if should_rotate:
+        board = rotate_board_clockwise(board)
+
+    for r in range(28, -1, -1):
+        for c in range(30):
+            cell = board[r][c]
+            if cell <= 0:
+                continue
+                
+            special_type = cell % 10
+            if special_type == 3 and board[r + 1][c] == 0:
+                board[r + 1][c] = cell
+                board[r][c] = 0
+                
+    return board
 
 def fall_one_row(row):
-    # 讓方塊往下移一列。
     return row + 1
+# 用來記錄暫存區方塊的全域狀態（預設為 None，代表暫存區目前是空的）
+held_block = None
 
+def hold_block(current_block, is_hold):
+    global held_block
+    
+    # 如果玩家沒有按下暫存鍵 (is_hold 為 False)，直接把原本的方塊原封不動還給他
+    if not is_hold:
+        return current_block
+        
+    # 情況 1：暫存區目前是空的
+    if held_block is None:
+        held_block = current_block
+        # 回傳空陣列 [] 或 None，通知主程式「這個方塊已被收進倉庫，請生成下一個新方塊」
+        return []  
+        
+    # 情況 2：暫存區已經有方塊了，兩者進行交換
+    else:
+        temp = held_block
+        held_block = current_block
+        return temp  # 回傳原本存在倉庫裡的方塊，讓它回到畫面上方開始掉落
 
-def main():
-    pygame.init()
-    clock = pygame.time.Clock()
-
-    block_row = 0    #初始方塊行數
-    last_fall_time = pygame.time.get_ticks()    #紀錄時間
-
-    try:
-        while block_row < ROWS - 1:    #當方塊行數還不到最底時
-            clock.tick(FPS)
-            current_time = pygame.time.get_ticks()    
-
-            if current_time - last_fall_time >= FALL_INTERVAL_MS:    #每一秒下落一次20秒後結束下落，若20秒-紀錄下落時間>=1秒則繼續執行下落
-                block_row = fall_one_row(block_row)
-                last_fall_time = current_time
-
-    finally:
-        pygame.quit()
-
-
-if __name__ == "__main__":
-    main()
