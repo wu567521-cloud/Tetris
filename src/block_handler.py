@@ -1,4 +1,4 @@
-def special_block:
+def special_block():
     import random
     num = random.randint(1, 4)
     if(num==1 or num==2):
