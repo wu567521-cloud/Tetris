@@ -132,7 +132,11 @@ def main():
         # --- D. 呼叫 UI 模組繪製最新畫面 ---
         draw_cross_board(screen, board)
         pygame.display.flip()
-
+    waiting = True
+    while waiting:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT or event.type == pygame.KEYDOWN:
+                waiting = False
     pygame.quit()
 
 if __name__ == "__main__":
