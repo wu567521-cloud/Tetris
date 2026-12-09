@@ -1,0 +1,522 @@
+import random
+
+import pygame
+from game_engine import (
+    FPS,
+    clear_full_rows,
+    create_cross_board,
+    is_playable_cell,
+    move_piece,
+    process_environment,
+    rotate_piece,
+    rotate_world,
+)
+from block_handler import decode_piece_code, generate_piece, special_block
+from point計分模組 import ScoreTracker
+from ui import (
+    draw_cross_board,
+    get_game_over_action,
+    show_start_screen,
+)
+
+
+FALL_INTERVAL_MS = 1000
+ROTATE_INTERVAL_MS = 20000
+MOVE_REPEAT_DELAY_MS = 250
+MOVE_REPEAT_INTERVAL_MS = 80
+LOCK_DELAY_MS = 500
+MAX_LOCK_RESETS = 15
+MOVE_KEY_DIRECTIONS = {
+    pygame.K_LEFT: "L",
+    pygame.K_RIGHT: "R",
+    pygame.K_DOWN: "D",
+}
+
+SHAPES_MATRIX = {
+    1: [[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]],
+    2: [[1, 1], [1, 1]],
+    3: [[0, 1, 0], [1, 1, 1], [0, 0, 0]],
+    4: [[0, 1, 1], [1, 1, 0], [0, 0, 0]],
+    5: [[1, 1, 0], [0, 1, 1], [0, 0, 0]],
+    6: [[1, 0, 0], [1, 1, 1], [0, 0, 0]],
+    7: [[0, 0, 1], [1, 1, 1], [0, 0, 0]],
+}
+
+
+def _ensure_queue(queue):
+    queue = list(queue)
+    if not queue:
+        queue = list(SHAPES_MATRIX)
+        random.shuffle(queue)
+    return queue
+
+
+def place_piece(board, piece_info, position=(0, 13)):
+    """以複製棋盤的方式放置方塊；失敗時不更動棋盤。"""
+    if not board or not board[0]:
+        return board, None, False
+    matrix = piece_info.get("matrix", [])
+    if not matrix or any(len(row) != len(matrix[0]) for row in matrix):
+        return board, None, False
+
+    start_row, start_col = position
+    piece = {
+        "code": piece_info["code"],
+        "matrix": [row[:] for row in matrix],
+        "position": [start_row, start_col],
+    }
+    new_board = [row[:] for row in board]
+
+    for row, shape_row in enumerate(piece["matrix"]):
+        for col, cell in enumerate(shape_row):
+            if cell == 0:
+                continue
+            board_row = start_row + row
+            board_col = start_col + col
+            if (
+                not 0 <= board_row < len(new_board)
+                or not 0 <= board_col < len(new_board[0])
+                or not is_playable_cell(board_row, board_col)
+                or new_board[board_row][board_col] != 0
+            ):
+                return board, None, False
+
+    for row, shape_row in enumerate(piece["matrix"]):
+        for col, cell in enumerate(shape_row):
+            if cell:
+                new_board[start_row + row][start_col + col] = cell
+    return new_board, piece, True
+
+
+def place_piece_at_top(board, piece_info):
+    """從可玩區上緣選擇最接近中心且可放置的位置。"""
+    if not board or not board[0]:
+        return board, None, False
+    matrix = piece_info.get("matrix", [])
+    if not matrix or any(len(row) != len(matrix[0]) for row in matrix):
+        return board, None, False
+
+    occupied_columns = [
+        col
+        for shape_row in matrix
+        for col, cell in enumerate(shape_row)
+        if cell
+    ]
+    if not occupied_columns:
+        return board, None, False
+    shape_center = (min(occupied_columns) + max(occupied_columns) + 1) / 2
+    playable_columns = [
+        col
+        for col in range(len(board[0]))
+        if is_playable_cell(0, col)
+    ]
+    if not playable_columns:
+        return board, None, False
+    well_center = (playable_columns[0] + playable_columns[-1] + 1) / 2
+    max_start = len(board[0]) - len(matrix[0])
+    if max_start < 0:
+        return board, None, False
+    candidate_columns = sorted(
+        range(max_start + 1),
+        key=lambda col: abs(col + shape_center - well_center),
+    )
+    for start_col in candidate_columns:
+        placed_board, piece, success = place_piece(
+            board, piece_info, (0, start_col)
+        )
+        if success:
+            return placed_board, piece, True
+    return board, None, False
+
+
+def remove_piece(board, piece_info):
+    """從棋盤移除目前受玩家控制的方塊。"""
+    new_board = [row[:] for row in board]
+    start_row, start_col = piece_info["position"]
+    for row, shape_row in enumerate(piece_info["matrix"]):
+        for col, cell in enumerate(shape_row):
+            if cell == 0:
+                continue
+            board_row = start_row + row
+            board_col = start_col + col
+            if (
+                0 <= board_row < len(new_board)
+                and 0 <= board_col < len(new_board[0])
+                and new_board[board_row][board_col] == cell
+            ):
+                new_board[board_row][board_col] = 0
+    return new_board
+
+
+def spawn_new_piece(board, queue, times):
+    """生成方塊；出生失敗時保留原佇列和編號供呼叫端決定如何處理。"""
+    original_queue = list(queue)
+    base_code, next_queue, next_times = generate_piece(
+        _ensure_queue(queue), times
+    )
+    full_code = base_code + special_block()
+    _, piece_type, _ = decode_piece_code(full_code)
+    raw_matrix = SHAPES_MATRIX[piece_type]
+    piece_info = {
+        "code": full_code,
+        "matrix": [
+            [full_code if cell else 0 for cell in row]
+            for row in raw_matrix
+        ],
+    }
+    new_board, placed_piece, success = place_piece_at_top(board, piece_info)
+    if not success:
+        return None, original_queue, times, False, board
+    return placed_piece, _ensure_queue(next_queue), next_times, True, new_board
+
+
+def try_hold_piece(board, active_piece, held_piece, queue, times):
+    """原子式存取方塊；替換方塊無法出生時保留原本狀態。"""
+    if active_piece is None:
+        return board, active_piece, held_piece, queue, times, False
+
+    current_piece = {
+        "code": active_piece["code"],
+        "matrix": [row[:] for row in active_piece["matrix"]],
+    }
+    board_without_active = remove_piece(board, active_piece)
+
+    if held_piece is None:
+        replacement, new_queue, new_times, success, new_board = spawn_new_piece(
+            board_without_active, queue, times
+        )
+        if not success:
+            return board, active_piece, held_piece, queue, times, False
+    else:
+        new_board, replacement, success = place_piece_at_top(
+            board_without_active, held_piece
+        )
+        if not success:
+            return board, active_piece, held_piece, queue, times, False
+        new_queue, new_times = queue, times
+
+    return new_board, replacement, current_piece, new_queue, new_times, True
+
+
+def _preview_piece(queue):
+    if not queue:
+        return None
+    piece_type = queue[0]
+    code = piece_type * 10 + 1
+    return {
+        "code": code,
+        "matrix": [
+            [code if cell else 0 for cell in row]
+            for row in SHAPES_MATRIX[piece_type]
+        ],
+    }
+
+
+def _is_grounded(board, piece):
+    if piece is None:
+        return False
+    _, moved_piece = move_piece(board, "D", piece)
+    return moved_piece["position"] == piece["position"]
+
+
+def _ghost_piece(board, piece):
+    if piece is None:
+        return None
+    ghost_board = board
+    ghost = {
+        "code": piece["code"],
+        "matrix": [row[:] for row in piece["matrix"]],
+        "position": list(piece["position"]),
+    }
+    while True:
+        ghost_board, moved = move_piece(ghost_board, "D", ghost)
+        if moved["position"] == ghost["position"]:
+            return ghost
+        ghost = moved
+
+
+def main():
+    if not show_start_screen():
+        pygame.quit()
+        return
+    screen = pygame.display.get_surface()
+    if screen is None:
+        pygame.quit()
+        raise RuntimeError("初始畫面沒有建立 Pygame 顯示視窗")
+    pygame.display.set_caption("30x30 十字旋轉俄羅斯方塊")
+    clock = pygame.time.Clock()
+    app_running = True
+    focus_lost_event = getattr(pygame, "WINDOWFOCUSLOST", None)
+
+    while app_running:
+        board = create_cross_board()
+        piece_queue = []
+        times_counter = 1
+        can_hold = True
+        held_piece = None
+        score_tracker = ScoreTracker()
+        active_piece, piece_queue, times_counter, success, board = spawn_new_piece(
+            board, piece_queue, times_counter
+        )
+        game_over = not success
+        game_over_reason = "出生位置被方塊占據" if game_over else ""
+        paused = False
+        pause_started = None
+        held_move_key = None
+        next_move_repeat_time = 0
+        grounded_since = None
+        lock_resets = 0
+        current_time = pygame.time.get_ticks()
+        last_simulation_time = current_time
+        last_rotate_time = current_time
+        restart_requested = False
+        return_to_title = False
+
+        while app_running and not restart_requested and not return_to_title:
+            clock.tick(FPS)
+            current_time = pygame.time.get_ticks()
+            status = score_tracker.get_status()
+            pygame.display.set_caption(
+                "十字旋轉俄羅斯方塊 | "
+                f"分數: {status['score']} | 消行: {status['lines']} | "
+                f"等級: {status['level']}"
+            )
+
+            for event in pygame.event.get():
+                if event.type == pygame.QUIT:
+                    app_running = False
+                    break
+                if focus_lost_event is not None and event.type == focus_lost_event:
+                    if not paused and not game_over:
+                        paused = True
+                        pause_started = current_time
+                    held_move_key = None
+                    continue
+                if event.type == pygame.KEYUP and event.key == held_move_key:
+                    held_move_key = None
+                    continue
+                if game_over:
+                    if event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                        action = get_game_over_action(
+                            event.pos, screen.get_size()
+                        )
+                        if action == "restart":
+                            restart_requested = True
+                            break
+                        if action == "title":
+                            return_to_title = True
+                            break
+                        if action == "quit":
+                            app_running = False
+                            break
+                        continue
+                    if event.type != pygame.KEYDOWN:
+                        continue
+                    if event.key in (
+                        pygame.K_r,
+                        pygame.K_RETURN,
+                        pygame.K_KP_ENTER,
+                    ):
+                        restart_requested = True
+                        break
+                    if event.key == pygame.K_t:
+                        return_to_title = True
+                        break
+                    if event.key in (pygame.K_ESCAPE, pygame.K_q):
+                        app_running = False
+                        break
+                    continue
+                if event.type != pygame.KEYDOWN:
+                    continue
+
+                if event.key == pygame.K_ESCAPE or event.key == pygame.K_q:
+                    app_running = False
+                    break
+                if event.key == pygame.K_p:
+                    if paused:
+                        paused_duration = current_time - pause_started
+                        last_simulation_time += paused_duration
+                        last_rotate_time += paused_duration
+                        if grounded_since is not None:
+                            grounded_since += paused_duration
+                        next_move_repeat_time += paused_duration
+                        paused = False
+                        pause_started = None
+                    else:
+                        paused = True
+                        pause_started = current_time
+                    held_move_key = None
+                    continue
+                if paused:
+                    continue
+
+                if event.key in MOVE_KEY_DIRECTIONS:
+                    direction = MOVE_KEY_DIRECTIONS[event.key]
+                    was_grounded = _is_grounded(board, active_piece)
+                    old_position = list(active_piece["position"])
+                    board, active_piece = move_piece(board, direction, active_piece)
+                    moved = active_piece["position"] != old_position
+                    if direction == "D" and moved:
+                        score_tracker.add_soft_drop()
+                    if moved and was_grounded:
+                        if _is_grounded(board, active_piece) and lock_resets < MAX_LOCK_RESETS:
+                            grounded_since = current_time
+                            lock_resets += 1
+                        else:
+                            grounded_since = None
+                    held_move_key = event.key
+                    next_move_repeat_time = current_time + MOVE_REPEAT_DELAY_MS
+                elif event.key in (pygame.K_UP, pygame.K_x, pygame.K_z):
+                    direction = "L" if event.key == pygame.K_z else "R"
+                    was_grounded = _is_grounded(board, active_piece)
+                    old_board = board
+                    board = rotate_piece(board, active_piece, direction)
+                    if board is not old_board and was_grounded:
+                        if _is_grounded(board, active_piece) and lock_resets < MAX_LOCK_RESETS:
+                            grounded_since = current_time
+                            lock_resets += 1
+                        else:
+                            grounded_since = None
+                elif event.key == pygame.K_SPACE:
+                    distance = 0
+                    while True:
+                        old_position = list(active_piece["position"])
+                        board, active_piece = move_piece(
+                            board, "D", active_piece
+                        )
+                        if active_piece["position"] == old_position:
+                            break
+                        distance += 1
+                    score_tracker.add_hard_drop(distance)
+                    board, cleared_lines = clear_full_rows(board)
+                    if cleared_lines:
+                        score_tracker.clear_lines(cleared_lines)
+                    can_hold = True
+                    active_piece, piece_queue, times_counter, success, board = (
+                        spawn_new_piece(board, piece_queue, times_counter)
+                    )
+                    game_over = not success
+                    if game_over:
+                        game_over_reason = "新方塊無法出生"
+                    grounded_since = None
+                    lock_resets = 0
+                elif event.key == pygame.K_c and can_hold:
+                    (
+                        board,
+                        active_piece,
+                        held_piece,
+                        piece_queue,
+                        times_counter,
+                        hold_succeeded,
+                    ) = try_hold_piece(
+                        board,
+                        active_piece,
+                        held_piece,
+                        piece_queue,
+                        times_counter,
+                    )
+                    if hold_succeeded:
+                        can_hold = False
+                        grounded_since = None
+                        lock_resets = 0
+
+            if not app_running or restart_requested or return_to_title:
+                break
+
+            if not paused and not game_over:
+                if held_move_key is not None and current_time >= next_move_repeat_time:
+                    direction = MOVE_KEY_DIRECTIONS[held_move_key]
+                    was_grounded = _is_grounded(board, active_piece)
+                    old_position = list(active_piece["position"])
+                    board, active_piece = move_piece(
+                        board, direction, active_piece
+                    )
+                    moved = active_piece["position"] != old_position
+                    if direction == "D" and moved:
+                        score_tracker.add_soft_drop()
+                    if moved and was_grounded:
+                        if _is_grounded(board, active_piece) and lock_resets < MAX_LOCK_RESETS:
+                            grounded_since = current_time
+                            lock_resets += 1
+                        else:
+                            grounded_since = None
+                    next_move_repeat_time = (
+                        current_time + MOVE_REPEAT_INTERVAL_MS
+                    )
+
+                while current_time - last_rotate_time >= ROTATE_INTERVAL_MS:
+                    board, active_piece, rotation_succeeded = rotate_world(
+                        board, active_piece
+                    )
+                    last_rotate_time += ROTATE_INTERVAL_MS
+                    if not rotation_succeeded:
+                        game_over = True
+                        game_over_reason = "地圖旋轉後沒有可用的活動方塊位置"
+                        break
+
+                while (
+                    not game_over
+                    and current_time - last_simulation_time >= FALL_INTERVAL_MS
+                ):
+                    last_simulation_time += FALL_INTERVAL_MS
+                    board = process_environment(
+                        board, active_piece, apply_gravity=True
+                    )
+                    old_position = list(active_piece["position"])
+                    board, active_piece = move_piece(
+                        board, "D", active_piece
+                    )
+                    if active_piece["position"] == old_position:
+                        if grounded_since is None:
+                            grounded_since = last_simulation_time
+                    else:
+                        grounded_since = None
+
+                if _is_grounded(board, active_piece):
+                    if grounded_since is None:
+                        grounded_since = current_time
+                    elif current_time - grounded_since >= LOCK_DELAY_MS:
+                        board, cleared_lines = clear_full_rows(board)
+                        if cleared_lines:
+                            score_tracker.clear_lines(cleared_lines)
+                        can_hold = True
+                        active_piece, piece_queue, times_counter, success, board = (
+                            spawn_new_piece(board, piece_queue, times_counter)
+                        )
+                        game_over = not success
+                        if game_over:
+                            game_over_reason = "新方塊無法出生"
+                        grounded_since = None
+                        lock_resets = 0
+                else:
+                    grounded_since = None
+
+            status = score_tracker.get_status()
+            draw_cross_board(
+                screen,
+                board,
+                active_piece=active_piece,
+                ghost_piece=_ghost_piece(board, active_piece),
+                score_status=status,
+                held_piece=held_piece,
+                next_piece=_preview_piece(piece_queue),
+                paused=paused,
+                game_over=game_over,
+                game_over_reason=game_over_reason,
+            )
+            pygame.display.flip()
+
+        if not app_running:
+            break
+        if restart_requested:
+            continue
+        if return_to_title:
+            if not show_start_screen():
+                app_running = False
+            continue
+
+    pygame.quit()
+
+
+if __name__ == "__main__":
+    main()
