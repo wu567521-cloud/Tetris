@@ -1,3 +1,6 @@
+from functools import lru_cache
+from pathlib import Path
+
 import pygame
 from block_handler import (
     ID_TO_COLOR,
@@ -8,7 +11,12 @@ from game_engine import WELL_HEIGHT, WELL_LEFT, WELL_RIGHT
 
 
 CELL_SIZE = 30
-BLOCK_BORDER_COLOR = (20, 20, 30)
+BLOCK_IMAGE_FILES = {
+    1: "一般方塊.png",
+    2: "固定方塊.png",
+    3: "流沙方塊.png",
+}
+BLOCK_IMAGE_DIR = Path(__file__).resolve().parent.parent / "assets" / "圖檔"
 BACKGROUND = (14, 18, 27)  # 深色背景
 PANEL = (24, 32, 46)  # 標題與按鈕的面板底色
 PANEL_BORDER = (51, 70, 94)  # 面板外框顏色
@@ -24,10 +32,36 @@ def draw_centered_text(surface, text, font, color, center):
     surface.blit(label, label.get_rect(center=center))  # 將文字置中繪製
 
 
+@lru_cache(maxsize=3)
+def _load_block_image(special_attr):
+    image_path = BLOCK_IMAGE_DIR / BLOCK_IMAGE_FILES[special_attr]
+    return pygame.image.load(str(image_path))
+
+
+@lru_cache(maxsize=64)
+def _get_block_image(special_attr, cell_size):
+    return pygame.transform.smoothscale(
+        _load_block_image(special_attr),
+        (cell_size, cell_size),
+    )
+
+
+def _draw_asset_block(screen, rect, special_attr, color):
+    if special_attr == 1:
+        inset = round(rect.width * 0.21)
+        color_window = rect.inflate(-inset * 2, -inset * 2)
+        if color_window.width > 0 and color_window.height > 0:
+            # 只填一般方塊圖片中央的透明窗；整格填色會染到半透明外框。
+            pygame.draw.rect(screen, color, color_window)
+    screen.blit(
+        _get_block_image(special_attr, rect.width),
+        rect,
+    )
+
+
 def _draw_colored_block(screen, column, row, color, cell_size):
     rectangle = pygame.Rect(column * cell_size, row * cell_size, cell_size, cell_size)
-    pygame.draw.rect(screen, color, rectangle)
-    pygame.draw.rect(screen, BLOCK_BORDER_COLOR, rectangle, 2)
+    _draw_asset_block(screen, rectangle, 1, color)
 
 
 def draw_block(screen, column, row, kind, cell_size=CELL_SIZE):
@@ -59,7 +93,7 @@ def show_start_screen():
     pygame.display.set_caption("俄羅斯方塊變異版")  # 設定視窗標題
     screen = pygame.display.get_surface()
     if screen is None:
-        screen = pygame.display.set_mode((800, 800))  # 建立固定尺寸視窗
+        screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
     width, height = screen.get_size()  # 讀取使用者螢幕尺寸
     clock = pygame.time.Clock()  # 控制畫面更新頻率
 
@@ -141,24 +175,18 @@ def show_start_screen():
 
 
 def main():
-    show_start_screen()
-    pygame.quit()
+    from main import main as run_game
+
+    run_game()
 
 
 if __name__ == "__main__":
     main()  # 直接執行此檔案時啟動遊戲
 
-def _draw_encoded_cell(screen, rect, cell, outline_width=2):
+def _draw_encoded_cell(screen, rect, cell):
     _, piece_type, special_attr = decode_piece_code(cell)
     color = ID_TO_COLOR.get(piece_type, (200, 200, 200))
-    pygame.draw.rect(screen, color, rect)
-    pygame.draw.rect(screen, (20, 20, 30), rect, outline_width)
-    if special_attr == 2:
-        pygame.draw.circle(screen, (255, 255, 255), rect.center, max(2, rect.width // 6))
-    elif special_attr == 3:
-        inner_rect = rect.inflate(-max(4, rect.width // 2), -max(4, rect.height // 2))
-        if inner_rect.width > 0 and inner_rect.height > 0:
-            pygame.draw.rect(screen, (255, 240, 180), inner_rect, 2)
+    _draw_asset_block(screen, rect, special_attr, color)
 
 
 def _draw_piece_preview(screen, piece, x, y, cell_size):
@@ -174,7 +202,7 @@ def _draw_piece_preview(screen, piece, x, y, cell_size):
                     cell_size,
                     cell_size,
                 )
-                _draw_encoded_cell(screen, rect, cell, outline_width=1)
+                _draw_encoded_cell(screen, rect, cell)
 
 
 GAME_OVER_ACTIONS = (
