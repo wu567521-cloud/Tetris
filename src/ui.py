@@ -1,6 +1,7 @@
 import io
 import math
 import subprocess
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -13,13 +14,18 @@ from block_handler import (
 )
 from game_engine import WELL_HEIGHT, WELL_LEFT, WELL_RIGHT
 
+def resource_path(*parts):
+    base_dir = getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent)
+    return Path(base_dir).joinpath(*parts)
+
+
 CELL_SIZE = 30
 BLOCK_IMAGE_FILES = {
     1: "一般方塊.png",
     2: "固定方塊.png",
     3: "流沙方塊.png",
 }
-BLOCK_IMAGE_DIR = Path(__file__).resolve().parent.parent / "assets" / "圖檔"
+BLOCK_IMAGE_DIR = resource_path("assets", "圖檔")
 BACKGROUND_VIDEO = BLOCK_IMAGE_DIR / "背景.mp4"
 PAPER_IMAGE = BLOCK_IMAGE_DIR / "白紙.jpeg"
 WOODEN_BOARD_FILES = {
@@ -35,12 +41,7 @@ BUTTON = (69, 120, 54)
 BUTTON_HOVER = (91, 150, 66)
 BUTTON_PRESSED = (47, 91, 42)
 WINDOWED_SIZE = (960, 640)
-AUDIO_DIR = (
-    Path(__file__).resolve().parent.parent
-    / "assets"
-    / "音檔"
-    / "原始音檔"
-)
+AUDIO_DIR = resource_path("assets", "音檔", "原始音檔")
 OPENING_MUSIC = AUDIO_DIR / "-開場 -19.m4a"
 GAMEPLAY_MUSIC = AUDIO_DIR / "-輕快 -18.m4a"
 GAME_OVER_SOUND = AUDIO_DIR / "-失敗 -8.m4a"
