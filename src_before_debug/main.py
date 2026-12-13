@@ -8,9 +8,9 @@ from game_engine import (
     FPS
 )
 from block_handler import generate_piece, special_block
-from ui import draw_cross_board
-# 若計分檔案名稱不同，請修改這裡的模組名稱
-# from score import ScoreTracker 
+from ui import draw_cross_board, draw_score
+from point計分模組 import ScoreTracker
+from game_engine import clear_full_rows
 
 # 遊戲時間參數 (毫秒)
 FALL_INTERVAL_MS = 1000      # 方塊每秒自動下落 1 格
@@ -71,7 +71,7 @@ def main():
     piece_queue = []
     times_counter = 1
     can_hold = True
-    # tracker = ScoreTracker()  # 若已匯入計分模組可取消註解
+    tracker = ScoreTracker()
 
     # 生成第一顆方塊
     active_piece, piece_queue, times_counter, running = spawn_new_piece(
@@ -123,7 +123,9 @@ def main():
             # 如果位置沒變，代表已經碰到底部或別的方塊，觸發鎖定並生成新方塊
             if active_piece["position"] == old_pos:
                 can_hold = True
-                # TODO: 在此呼叫 1.4 消行函式與計分模組
+                board, cleared = clear_full_rows(board)
+                if cleared:
+                    tracker.clear_lines(cleared)
                 active_piece, piece_queue, times_counter, running = spawn_new_piece(
                     board, piece_queue, times_counter
                 )
@@ -131,6 +133,7 @@ def main():
 
         # --- D. 呼叫 UI 模組繪製最新畫面 ---
         draw_cross_board(screen, board)
+        draw_score(screen, tracker.score)
         pygame.display.flip()
     waiting = True
     while waiting:

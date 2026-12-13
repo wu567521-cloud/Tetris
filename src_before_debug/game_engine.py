@@ -45,6 +45,56 @@ def process_environment(board, should_rotate=False):
     return board
 
 
+def fall_one_row(row):
+    """回傳方塊下落一列後的列座標。"""
+    if not isinstance(row, int):
+        raise TypeError("row 必須是整數")
+    return row + 1
+
+
+# ==========================================
+# 1.4 方塊消除模組
+# ==========================================
+def clear_full_rows(board):
+    """消除已填滿的列，並在頂端補回相同數量的空列。"""
+    if not isinstance(board, list):
+        raise TypeError("board 必須是二維串列")
+    if not board:
+        return [], 0
+    if not isinstance(board[0], list):
+        raise TypeError("board 必須是二維串列")
+
+    width = len(board[0])
+    if width == 0 or any(not isinstance(row, list) or len(row) != width for row in board):
+        raise ValueError("棋盤必須是相同欄數的二維串列")
+
+    remaining_rows = []
+    uses_none = any(cell is None for row in board for cell in row)
+    for row in board:
+        playable_cells = [cell for cell in row if cell != -1]
+        if uses_none:
+            is_full = bool(playable_cells) and all(cell is not None for cell in playable_cells)
+        else:
+            is_full = bool(playable_cells) and all(
+                cell is not None and cell != 0 for cell in playable_cells
+            )
+        if not is_full:
+            remaining_rows.append(row[:])
+
+    cleared = len(board) - len(remaining_rows)
+    empty_row = [
+        -1 if cell == -1 else (None if cell is None else 0)
+        for cell in board[0]
+    ]
+    return [empty_row[:] for _ in range(cleared)] + remaining_rows, cleared
+
+
+def clear_lines(board, score=0, queue=None):
+    """簡介 1.4 指定介面的包裝：回傳棋盤、分數及佇列。"""
+    cleared_board, cleared = clear_full_rows(board)
+    return cleared_board, score, queue
+
+
 # ==========================================
 # 1.2 方塊下落模組
 # ==========================================

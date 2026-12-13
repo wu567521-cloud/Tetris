@@ -1,5 +1,9 @@
 import pygame
-from block_handler import decode_piece_code
+from block_handler import (
+    ID_TO_COLOR,
+    decode_piece_code,
+    get_piece_color,
+)
 from game_engine import WELL_HEIGHT, WELL_LEFT, WELL_RIGHT
 
 
@@ -138,28 +142,6 @@ TETROMINO_COLORS = {
 SPECIAL_TETROMINO_SHAPES = {
     name: cells for name, cells in TETROMINO_SHAPES.items()
 }  # 特殊方塊沿用相同形狀；畫面上再加流沙特效
-# 編碼數字對應到 PIECE_COLORS 的名稱
-TYPE_ID_TO_KIND = {
-    1: "I",
-    2: "O",
-    3: "T",
-    4: "S",
-    5: "Z",
-    6: "J",
-    7: "L",
-}
-
-# 編碼數字 (1~7) 直接對應 RGB 顏色
-ID_TO_COLOR = {
-    1: (53, 207, 227),   # I: 青藍色
-    2: (241, 204, 74),   # O: 黃色
-    3: (166, 91, 208),   # T: 紫色
-    4: (71, 181, 103),   # S: 綠色
-    5: (221, 80, 76),    # Z: 紅色
-    6: (74, 121, 210),   # J: 藍色
-    7: (229, 145, 65),   # L: 橘色
-}
-
 def _draw_encoded_cell(screen, rect, cell, outline_width=2):
     _, piece_type, special_attr = decode_piece_code(cell)
     color = ID_TO_COLOR.get(piece_type, (200, 200, 200))
