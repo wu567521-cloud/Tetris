@@ -21,6 +21,11 @@ BLOCK_IMAGE_FILES = {
 }
 BLOCK_IMAGE_DIR = Path(__file__).resolve().parent.parent / "assets" / "圖檔"
 BACKGROUND_VIDEO = BLOCK_IMAGE_DIR / "背景.mp4"
+PAPER_IMAGE = BLOCK_IMAGE_DIR / "白紙.jpeg"
+WOODEN_BOARD_FILES = {
+    "hold": "細木板.png",
+    "panel": "大木板.png",
+}
 BACKGROUND = (16, 32, 22)
 PANEL = (22, 45, 30)
 PANEL_BORDER = (119, 151, 88)
@@ -29,11 +34,78 @@ MUTED_TEXT = (194, 211, 172)
 BUTTON = (69, 120, 54)
 BUTTON_HOVER = (91, 150, 66)
 BUTTON_PRESSED = (47, 91, 42)
+WINDOWED_SIZE = (960, 640)
+_window_maximized = False
+
+
+def handle_window_state_event(event):
+    global _window_maximized
+
+    maximized_event = getattr(pygame, "WINDOWMAXIMIZED", None)
+    restored_event = getattr(pygame, "WINDOWRESTORED", None)
+    if maximized_event is not None and event.type == maximized_event:
+        _window_maximized = True
+    elif restored_event is not None and event.type == restored_event:
+        _window_maximized = False
+
+
+def is_window_resize_event(event):
+    resize_events = {pygame.VIDEORESIZE}
+    for event_name in ("WINDOWRESIZED", "WINDOWSIZECHANGED"):
+        event_type = getattr(pygame, event_name, None)
+        if event_type is not None:
+            resize_events.add(event_type)
+    return event.type in resize_events
+
+
+def restore_windowed_mode():
+    global _window_maximized
+
+    screen = pygame.display.get_surface()
+    if screen is None:
+        return None
+    if not _window_maximized and not (screen.get_flags() & pygame.FULLSCREEN):
+        return screen
+    screen = pygame.display.set_mode(WINDOWED_SIZE, pygame.RESIZABLE)
+    _window_maximized = False
+    return screen
 
 
 def draw_centered_text(surface, text, font, color, center):
     label = font.render(text, True, color)  # 產生 pygame 文字圖像
     surface.blit(label, label.get_rect(center=center))  # 將文字置中繪製
+
+
+def _draw_wood_text(surface, text, font, position):
+    highlight = font.render(text, True, (255, 220, 163))
+    shadow = font.render(text, True, (45, 24, 11))
+    label = font.render(text, True, (58, 31, 14))
+    surface.blit(highlight, (position[0] - 1, position[1] - 1))
+    surface.blit(shadow, (position[0] + 1, position[1] + 1))
+    surface.blit(label, position)
+
+
+def _draw_centered_wood_text(surface, text, font, rect):
+    label_rect = font.render(text, True, (66, 35, 16)).get_rect(center=rect.center)
+    _draw_wood_text(surface, text, font, label_rect.topleft)
+
+
+def _draw_paper(surface, rect):
+    pygame.draw.rect(surface, (74, 48, 30), rect.move(2, 2))
+    surface.blit(
+        _get_paper_image(rect.width, rect.height),
+        rect.topleft,
+    )
+
+
+def _draw_paper_text(surface, text, font, position, max_width):
+    label = font.render(text, True, (48, 38, 29))
+    font_size = font.get_height()
+    while label.get_width() > max_width and font_size > 10:
+        font_size -= 1
+        font = pygame.font.SysFont("Microsoft JhengHei", font_size, bold=True)
+        label = font.render(text, True, (48, 38, 29))
+    surface.blit(label, position)
 
 
 def _scale_video_frame(frame, source_size, target_size):
@@ -67,6 +139,51 @@ def _get_block_image(special_attr, cell_size):
     return pygame.transform.smoothscale(
         _load_block_image(special_attr),
         (cell_size, cell_size),
+    )
+
+
+@lru_cache(maxsize=2)
+def _load_wooden_board(board_type):
+    image_path = BLOCK_IMAGE_DIR / WOODEN_BOARD_FILES[board_type]
+    return pygame.image.load(str(image_path))
+
+
+@lru_cache(maxsize=1)
+def _load_paper_image():
+    source = pygame.image.load(str(PAPER_IMAGE))
+    width, height = source.get_size()
+    # Crop the gray JPEG canvas while keeping the photographed paper edge.
+    paper_bounds = pygame.Rect(
+        round(width * 0.09),
+        round(height * 0.07),
+        round(width * 0.815),
+        round(height * 0.86),
+    )
+    return source.subsurface(paper_bounds).copy()
+
+
+@lru_cache(maxsize=32)
+def _get_paper_image(width, height):
+    return pygame.transform.smoothscale(
+        _load_paper_image(),
+        (width, height),
+    )
+
+
+@lru_cache(maxsize=32)
+def _get_wooden_board_image(board_type, width, height):
+    source = _load_wooden_board(board_type)
+    board_bounds = source.get_bounding_rect()
+    return pygame.transform.smoothscale(
+        source.subsurface(board_bounds).copy(),
+        (width, height),
+    )
+
+
+def _draw_wooden_board(screen, board_type, rect):
+    screen.blit(
+        _get_wooden_board_image(board_type, rect.width, rect.height),
+        rect.topleft,
     )
 
 
@@ -114,10 +231,10 @@ def draw_piece(screen, shape, piece_x, piece_y, kind, cell_size=CELL_SIZE):
 
 def show_start_screen():
     pygame.init()  # 初始化 pygame
-    pygame.display.set_caption("俄羅斯方塊變異版")  # 設定視窗標題
     screen = pygame.display.get_surface()
     if screen is None:
-        screen = pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+        screen = pygame.display.set_mode(WINDOWED_SIZE, pygame.RESIZABLE)
+    pygame.display.set_caption("俄羅斯方塊變異版")  # 設定視窗標題
     width, height = screen.get_size()  # 讀取使用者螢幕尺寸
     clock = pygame.time.Clock()  # 控制畫面更新頻率
 
@@ -125,8 +242,13 @@ def show_start_screen():
     button_font = pygame.font.SysFont("Microsoft JhengHei", 32, bold=True)  # 按鈕字型
     hint_font = pygame.font.SysFont("Microsoft JhengHei", 20)  # 提示文字字型
 
-    button_rect = pygame.Rect(0, 0, 260, 74)  # 建立「開始遊戲」按鈕範圍
-    button_rect.center = (width // 2, height // 2 + 76)  # 將按鈕置中偏下
+    button_rect = pygame.Rect(
+        0,
+        0,
+        min(260, max(1, width - 32)),
+        min(74, max(1, height - 32)),
+    )  # 建立「開始遊戲」按鈕範圍
+    button_rect.center = (width // 2, height // 2 + min(76, height // 8))
     running = True  # 控制程式是否持續執行
     started = False  # 記錄玩家是否點擊開始遊戲
     video_reader = None
@@ -140,16 +262,56 @@ def show_start_screen():
         frame_interval_ms = max(1, round(1000 / video_metadata["fps"]))
         next_video_frame_at = pygame.time.get_ticks() + frame_interval_ms
 
+        def refresh_window():
+            nonlocal screen, width, height, background_frame
+            nonlocal title_font, button_font, hint_font
+            screen = pygame.display.get_surface()
+            if screen is None:
+                raise RuntimeError("視窗調整後沒有可用的 Pygame 顯示表面")
+            width, height = screen.get_size()
+            title_size = max(18, min(64, width // 12, height // 7))
+            button_size = max(14, min(32, width // 24, height // 15))
+            hint_size = max(11, min(20, width // 48, height // 32))
+            title_font = pygame.font.SysFont(
+                "Microsoft JhengHei",
+                title_size,
+                bold=True,
+            )
+            button_font = pygame.font.SysFont(
+                "Microsoft JhengHei",
+                button_size,
+                bold=True,
+            )
+            hint_font = pygame.font.SysFont("Microsoft JhengHei", hint_size)
+            button_rect.size = (
+                min(260, max(1, width - 32)),
+                min(74, max(1, height - 32)),
+            )
+            button_rect.center = (
+                width // 2,
+                height // 2 + min(76, height // 8),
+            )
+            background_frame = pygame.transform.smoothscale(
+                background_frame,
+                screen.get_size(),
+            )
+
+        refresh_window()
+
         while running:
             mouse_pos = pygame.mouse.get_pos()  # 取得滑鼠目前位置
             button_hovered = button_rect.collidepoint(mouse_pos)  # 判斷滑鼠是否停在按鈕上
             button_down = False  # 記錄本幀是否正在按下按鈕
 
             for event in pygame.event.get():  # 讀取鍵盤、滑鼠與視窗事件
+                handle_window_state_event(event)
                 if event.type == pygame.QUIT:
                     running = False  # 按右上角關閉遊戲
+                elif is_window_resize_event(event):
+                    refresh_window()
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                    running = False  # 按 Esc 離開遊戲
+                    restore_windowed_mode()
+                    refresh_window()
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     if button_hovered:
                         button_down = True  # 滑鼠左鍵按下按鈕
@@ -178,7 +340,12 @@ def show_start_screen():
 
             screen.blit(background_frame, (0, 0))
 
-            panel_rect = pygame.Rect(0, 0, min(680, width - 64), 330)  # 建立中央選單面板
+            panel_rect = pygame.Rect(
+                0,
+                0,
+                max(1, min(680, width - 64)),
+                max(1, min(330, height - 64)),
+            )  # 建立中央選單面板
             panel_rect.center = (width // 2, height // 2)  # 將面板置於畫面中央
             pygame.draw.rect(screen, PANEL, panel_rect, border_radius=12)  # 繪製面板底色
             pygame.draw.rect(screen, PANEL_BORDER, panel_rect, width=2, border_radius=12)  # 繪製面板外框
@@ -214,7 +381,7 @@ def show_start_screen():
 
             draw_centered_text(
                 screen,
-                "按 Esc 離開遊戲",
+                "最大化時按 Esc 還原小視窗",
                 hint_font,
                 MUTED_TEXT,
                 (width // 2, height - 42),
@@ -259,6 +426,38 @@ def _draw_piece_preview(screen, piece, x, y, cell_size):
                     cell_size,
                 )
                 _draw_encoded_cell(screen, rect, cell)
+
+
+def _draw_centered_piece_preview(screen, piece, area, max_cell_size):
+    if not piece:
+        return
+    matrix = piece.get("matrix", [])
+    occupied = [
+        (row, column)
+        for row, values in enumerate(matrix)
+        for column, cell in enumerate(values)
+        if cell
+    ]
+    if not occupied:
+        return
+
+    min_row = min(row for row, _ in occupied)
+    max_row = max(row for row, _ in occupied)
+    min_column = min(column for _, column in occupied)
+    max_column = max(column for _, column in occupied)
+    piece_width = max_column - min_column + 1
+    piece_height = max_row - min_row + 1
+    cell_size = max(
+        1,
+        min(
+            max_cell_size,
+            area.width // piece_width,
+            area.height // piece_height,
+        ),
+    )
+    x = area.centerx - piece_width * cell_size // 2 - min_column * cell_size
+    y = area.centery - piece_height * cell_size // 2 - min_row * cell_size
+    _draw_piece_preview(screen, piece, x, y, cell_size)
 
 
 GAME_OVER_ACTIONS = (
@@ -412,45 +611,111 @@ def draw_cross_board(
         8,
         16,
         hold_panel_width,
-        144,
+        126,
     )
-    pygame.draw.rect(screen, PANEL, hold_panel, border_radius=8)
-    pygame.draw.rect(screen, PANEL_BORDER, hold_panel, width=1, border_radius=8)
+    hold_title_board = pygame.Rect(
+        hold_panel.x,
+        hold_panel.y,
+        hold_panel.width,
+        42,
+    )
+    hold_piece_board = pygame.Rect(
+        hold_panel.x,
+        hold_panel.y + 44,
+        hold_panel.width,
+        hold_panel.height - 44,
+    )
+    _draw_wooden_board(screen, "hold", hold_title_board)
+    _draw_wooden_board(screen, "hold", hold_piece_board)
+    hold_piece_paper = pygame.Rect(
+        hold_piece_board.x + 10,
+        hold_piece_board.y + 7,
+        max(1, hold_piece_board.width - 20),
+        max(1, hold_piece_board.height - 14),
+    )
+    _draw_paper(screen, hold_piece_paper)
 
     panel_x = offset_x + board_width + 16
     panel_width = max(1, width - panel_x - 8)
-    panel = pygame.Rect(panel_x, 16, panel_width, max(1, height - 32))
-    pygame.draw.rect(screen, PANEL, panel, border_radius=8)
-    pygame.draw.rect(screen, PANEL_BORDER, panel, width=1, border_radius=8)
-    title_font = pygame.font.SysFont("Microsoft JhengHei", max(16, min(24, cell_size)))
-    body_font = pygame.font.SysFont("Microsoft JhengHei", max(12, min(17, cell_size - 3)))
-    small_font = pygame.font.SysFont("Microsoft JhengHei", max(11, min(14, cell_size - 5)))
-
-    hold_label = small_font.render("暫存 (C)", True, MUTED_TEXT)
-    screen.blit(hold_label, (hold_panel.x + 10, hold_panel.y + 10))
-    hold_cell_size = max(8, min(16, (hold_panel_width - 20) // 5))
-    _draw_piece_preview(
-        screen,
-        held_piece,
-        hold_panel.centerx - (5 * hold_cell_size) // 2,
-        hold_panel.y + 40,
-        hold_cell_size,
+    title_font = pygame.font.SysFont(
+        "Microsoft JhengHei",
+        max(16, min(24, cell_size)),
+        bold=True,
+    )
+    body_font = pygame.font.SysFont(
+        "Microsoft JhengHei",
+        max(12, min(17, cell_size - 3)),
+        bold=True,
+    )
+    small_font = pygame.font.SysFont(
+        "Microsoft JhengHei",
+        max(11, min(14, cell_size - 5)),
+        bold=True,
     )
 
-    def draw_label(text, y, font=body_font, color=TEXT):
-        rendered = font.render(text, True, color)
-        screen.blit(rendered, (panel_x + 10, y))
+    _draw_centered_wood_text(screen, "暫存方塊", small_font, hold_title_board)
+    _draw_centered_piece_preview(
+        screen,
+        held_piece,
+        hold_piece_paper,
+        16,
+    )
 
-    draw_label("十字方塊", 28, title_font)
+    status_board = pygame.Rect(panel_x, 16, panel_width, 128)
+    next_board = pygame.Rect(panel_x, 150, panel_width, 108)
+    controls_board = pygame.Rect(panel_x, 264, panel_width, 204)
+    _draw_wooden_board(screen, "panel", status_board)
+    _draw_wooden_board(screen, "panel", next_board)
+    _draw_wooden_board(screen, "panel", controls_board)
+
+    status_paper = pygame.Rect(
+        panel_x + 10,
+        status_board.y + 38,
+        max(1, panel_width - 20),
+        78,
+    )
+    next_piece_paper = pygame.Rect(
+        panel_x + 12,
+        next_board.y + 32,
+        max(1, panel_width - 24),
+        next_board.height - 42,
+    )
+    _draw_paper(screen, status_paper)
+    _draw_paper(screen, next_piece_paper)
+
+    def draw_label(text, y, font=body_font):
+        _draw_wood_text(screen, text, font, (panel_x + 18, y))
+
+    def draw_paper_label(text, paper, y, font):
+        _draw_paper_text(
+            screen,
+            text,
+            font,
+            (paper.x + 8, y),
+            max(1, paper.width - 16),
+        )
+
+    draw_label("十字方塊", 25, title_font)
     status = score_status or {"score": 0, "lines": 0, "level": 1}
-    draw_label(f"分數  {status['score']}", 68)
-    draw_label(f"消行  {status['lines']}", 94)
-    draw_label(f"等級  {status['level']}", 120)
-    draw_label("下一顆", 160, small_font, MUTED_TEXT)
-    mini_cell = max(8, min(16, (panel_width - 24) // 5))
-    _draw_piece_preview(screen, next_piece, panel_x + 10, 184, mini_cell)
-    controls_y = 280
-    draw_label("操作", controls_y, small_font, MUTED_TEXT)
+    draw_paper_label(f"分數  {status['score']}", status_paper, 60, body_font)
+    draw_paper_label(f"消行  {status['lines']}", status_paper, 84, body_font)
+    draw_paper_label(f"等級  {status['level']}", status_paper, 108, body_font)
+    draw_label("下一顆", 158, small_font)
+    _draw_centered_piece_preview(
+        screen,
+        next_piece,
+        next_piece_paper,
+        16,
+    )
+    controls_y = 276
+    draw_label("操作介紹", controls_y, small_font)
+    controls_paper = pygame.Rect(
+        panel_x + 10,
+        controls_y + 22,
+        max(1, panel_width - 20),
+        156,
+    )
+    _draw_paper(screen, controls_paper)
     controls = (
         "← → 移動",
         "↓ 軟降",
@@ -458,10 +723,15 @@ def draw_cross_board(
         "↑ / X / Z 旋轉",
         "C 暫存",
         "P 暫停",
-        "Esc / Q 離開",
+        "Esc 還原 / Q 離開",
     )
     for index, control in enumerate(controls):
-        draw_label(control, controls_y + 24 + index * 22, small_font)
+        draw_paper_label(
+            control,
+            controls_paper,
+            controls_paper.y + 2 + index * 22,
+            small_font,
+        )
 
     if game_over:
         overlay = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
@@ -558,7 +828,7 @@ def draw_cross_board(
             )
         draw_centered_text(
             screen,
-            "Enter 重玩    T 回主畫面    Esc 離開",
+            "Enter 重玩    T 回主畫面    Esc 還原 / Q 離開",
             pygame.font.SysFont("Microsoft JhengHei", 13),
             MUTED_TEXT,
             (card_center_x, card.bottom - 17),

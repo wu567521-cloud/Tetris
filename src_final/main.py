@@ -30,6 +30,9 @@ from ui import (
     animate_world_rotation,
     draw_cross_board,
     get_game_over_action,
+    handle_window_state_event,
+    is_window_resize_event,
+    restore_windowed_mode,
     show_start_screen,
 )
 
@@ -306,6 +309,10 @@ def main():
 
             rotation_animated = False
             for event in pygame.event.get():
+                handle_window_state_event(event)
+                if is_window_resize_event(event):
+                    screen = pygame.display.get_surface()
+                    continue
                 if event.type == pygame.QUIT:
                     app_running = False
                     break
@@ -345,14 +352,20 @@ def main():
                     if event.key == pygame.K_t:
                         return_to_title = True
                         break
-                    if event.key in (pygame.K_ESCAPE, pygame.K_q):
+                    if event.key == pygame.K_ESCAPE:
+                        screen = restore_windowed_mode()
+                        continue
+                    if event.key == pygame.K_q:
                         app_running = False
                         break
                     continue
                 if event.type != pygame.KEYDOWN:
                     continue
 
-                if event.key == pygame.K_ESCAPE or event.key == pygame.K_q:
+                if event.key == pygame.K_ESCAPE:
+                    screen = restore_windowed_mode()
+                    continue
+                if event.key == pygame.K_q:
                     app_running = False
                     break
                 if event.key == pygame.K_p:
