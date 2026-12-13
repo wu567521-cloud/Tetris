@@ -7,6 +7,8 @@ from block_handler import (
 from game_engine import WELL_HEIGHT, WELL_LEFT, WELL_RIGHT
 
 
+CELL_SIZE = 30
+BLOCK_BORDER_COLOR = (20, 20, 30)
 BACKGROUND = (14, 18, 27)  # 深色背景
 PANEL = (24, 32, 46)  # 標題與按鈕的面板底色
 PANEL_BORDER = (51, 70, 94)  # 面板外框顏色
@@ -20,6 +22,36 @@ BUTTON_PRESSED = (35, 94, 148)  # 滑鼠點擊按鈕時的顏色
 def draw_centered_text(surface, text, font, color, center):
     label = font.render(text, True, color)  # 產生 pygame 文字圖像
     surface.blit(label, label.get_rect(center=center))  # 將文字置中繪製
+
+
+def _draw_colored_block(screen, column, row, color, cell_size):
+    rectangle = pygame.Rect(column * cell_size, row * cell_size, cell_size, cell_size)
+    pygame.draw.rect(screen, color, rectangle)
+    pygame.draw.rect(screen, BLOCK_BORDER_COLOR, rectangle, 2)
+
+
+def draw_block(screen, column, row, kind, cell_size=CELL_SIZE):
+    """依方塊種類繪製單一格。"""
+    if cell_size <= 0:
+        raise ValueError("cell_size 必須大於 0")
+    _draw_colored_block(screen, column, row, get_piece_color(kind), cell_size)
+
+
+def draw_piece(screen, shape, piece_x, piece_y, kind, cell_size=CELL_SIZE):
+    """依 0/1 形狀矩陣繪製方塊。"""
+    if cell_size <= 0:
+        raise ValueError("cell_size 必須大於 0")
+    color = get_piece_color(kind)
+    for shape_row, row in enumerate(shape):
+        for shape_column, cell in enumerate(row):
+            if cell:
+                _draw_colored_block(
+                    screen,
+                    piece_x + shape_column,
+                    piece_y + shape_row,
+                    color,
+                    cell_size,
+                )
 
 
 def show_start_screen():
@@ -116,32 +148,6 @@ def main():
 if __name__ == "__main__":
     main()  # 直接執行此檔案時啟動遊戲
 
-"""Standard tetromino shape data for pygame."""
-
-# Each coordinate is (column, row) inside a 4x4 shape area.
-TETROMINO_SHAPES = {
-    "I": [(0, 1), (1, 1), (2, 1), (3, 1)],  # I: 長條方塊
-    "O": [(1, 0), (2, 0), (1, 1), (2, 1)],  # O: 正方形方塊
-    "T": [(1, 0), (0, 1), (1, 1), (2, 1)],  # T: T 形方塊
-    "S": [(1, 0), (2, 0), (0, 1), (1, 1)],  # S: S 形方塊
-    "Z": [(0, 0), (1, 0), (1, 1), (2, 1)],  # Z: Z 形方塊
-    "J": [(0, 0), (0, 1), (1, 1), (2, 1)],  # J: J 形方塊
-    "L": [(2, 0), (0, 1), (1, 1), (2, 1)],  # L: L 形方塊
-}
-
-TETROMINO_COLORS = {
-    "I": (53, 207, 227),  # I: 青藍色
-    "O": (241, 204, 74),  # O: 黃色
-    "T": (166, 91, 208),  # T: 紫色
-    "S": (71, 181, 103),  # S: 綠色
-    "Z": (221, 80, 76),  # Z: 紅色
-    "J": (74, 121, 210),  # J: 藍色
-    "L": (229, 145, 65),  # L: 橘色
-}
-
-SPECIAL_TETROMINO_SHAPES = {
-    name: cells for name, cells in TETROMINO_SHAPES.items()
-}  # 特殊方塊沿用相同形狀；畫面上再加流沙特效
 def _draw_encoded_cell(screen, rect, cell, outline_width=2):
     _, piece_type, special_attr = decode_piece_code(cell)
     color = ID_TO_COLOR.get(piece_type, (200, 200, 200))

@@ -8,7 +8,13 @@ from game_engine import (
     rotate_board_clockwise,
     rotate_world,
 )
-from block_handler import decode_piece_code, special_block
+from block_handler import (
+    SHAPES_MATRIX,
+    decode_piece_code,
+    merge_piece,
+    special_block,
+    split_piece,
+)
 from main import (
     FALL_INTERVAL_MS,
     SAND_FALL_INTERVAL_MS,
@@ -22,6 +28,22 @@ from ui import get_game_over_action, get_game_over_button_rects
 
 
 class GameLogicTests(unittest.TestCase):
+    def test_piece_shape_merge_and_split_preserve_source_matrices(self):
+        source_shape = [row[:] for row in SHAPES_MATRIX[3]]
+        code = 123
+
+        merged_code, merged_shape = merge_piece(code, source_shape)
+        split_code, split_shape = split_piece(code, merged_shape)
+
+        self.assertEqual(merged_code, code)
+        self.assertEqual(split_code, code)
+        self.assertEqual(source_shape, SHAPES_MATRIX[3])
+        self.assertEqual(
+            merged_shape,
+            [[code if cell else 0 for cell in row] for row in source_shape],
+        )
+        self.assertEqual(split_shape, [[0] * len(row) for row in source_shape])
+
     def test_spawn_centers_shape_using_occupied_cells(self):
         board = create_cross_board()
         piece_info = {

@@ -11,7 +11,13 @@ from game_engine import (
     rotate_piece,
     rotate_world,
 )
-from block_handler import decode_piece_code, generate_piece, special_block
+from block_handler import (
+    SHAPES_MATRIX,
+    decode_piece_code,
+    generate_piece,
+    merge_piece,
+    special_block,
+)
 from point計分模組 import ScoreTracker
 from ui import (
     draw_cross_board,
@@ -32,17 +38,6 @@ MOVE_KEY_DIRECTIONS = {
     pygame.K_RIGHT: "R",
     pygame.K_DOWN: "D",
 }
-
-SHAPES_MATRIX = {
-    1: [[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]],
-    2: [[1, 1], [1, 1]],
-    3: [[0, 1, 0], [1, 1, 1], [0, 0, 0]],
-    4: [[0, 1, 1], [1, 1, 0], [0, 0, 0]],
-    5: [[1, 1, 0], [0, 1, 1], [0, 0, 0]],
-    6: [[1, 0, 0], [1, 1, 1], [0, 0, 0]],
-    7: [[0, 0, 1], [1, 1, 1], [0, 0, 0]],
-}
-
 
 def _ensure_queue(queue):
     queue = list(queue)
@@ -158,12 +153,10 @@ def spawn_new_piece(board, queue, times):
     full_code = base_code + special_block()
     _, piece_type, _ = decode_piece_code(full_code)
     raw_matrix = SHAPES_MATRIX[piece_type]
+    _, piece_matrix = merge_piece(full_code, raw_matrix)
     piece_info = {
         "code": full_code,
-        "matrix": [
-            [full_code if cell else 0 for cell in row]
-            for row in raw_matrix
-        ],
+        "matrix": piece_matrix,
     }
     new_board, placed_piece, success = place_piece_at_top(board, piece_info)
     if not success:
@@ -204,12 +197,10 @@ def _preview_piece(queue):
         return None
     piece_type = queue[0]
     code = piece_type * 10 + 1
+    _, matrix = merge_piece(code, SHAPES_MATRIX[piece_type])
     return {
         "code": code,
-        "matrix": [
-            [code if cell else 0 for cell in row]
-            for row in SHAPES_MATRIX[piece_type]
-        ],
+        "matrix": matrix,
     }
 
 
