@@ -1,6 +1,13 @@
 import random
 
 import pygame
+from audio import (
+    GAME_OVER_SOUND,
+    GAMEPLAY_MUSIC,
+    load_sound_effect,
+    play_music,
+    stop_music,
+)
 from game_engine import (
     FPS,
     clear_full_rows,
@@ -20,8 +27,12 @@ from block_handler import (
     special_block,
 )
 from ui import (
+    animate_world_rotation,
     draw_cross_board,
     get_game_over_action,
+    handle_window_state_event,
+    is_window_resize_event,
+    restore_windowed_mode,
     show_start_screen,
 )
 
@@ -249,8 +260,11 @@ def main():
     clock = pygame.time.Clock()
     app_running = True
     focus_lost_event = getattr(pygame, "WINDOWFOCUSLOST", None)
+    game_over_sound = load_sound_effect(GAME_OVER_SOUND)
 
     while app_running:
+        game_over_sound.stop()
+        play_music(GAMEPLAY_MUSIC)
         board = create_cross_board()
         piece_queue = []
         times_counter = 1
@@ -261,6 +275,7 @@ def main():
             board, piece_queue, times_counter
         )
         game_over = not success
+        game_over_sound_played = False
         game_over_reason = "出生位置被方塊占據" if game_over else ""
         paused = False
         pause_started = None
@@ -280,6 +295,11 @@ def main():
         while app_running and not restart_requested and not return_to_title:
             clock.tick(FPS)
             current_time = pygame.time.get_ticks()
+            if game_over and not game_over_sound_played:
+                stop_music()
+                game_over_sound.play()
+                game_over_sound_played = True
+
             status = score_tracker.get_status()
             pygame.display.set_caption(
                 "十字旋轉俄羅斯方塊 | "
@@ -287,7 +307,12 @@ def main():
                 f"等級: {status['level']}"
             )
 
+            rotation_animated = False
             for event in pygame.event.get():
+                handle_window_state_event(event)
+                if is_window_resize_event(event):
+                    screen = pygame.display.get_surface()
+                    continue
                 if event.type == pygame.QUIT:
                     app_running = False
                     break
@@ -327,14 +352,20 @@ def main():
                     if event.key == pygame.K_t:
                         return_to_title = True
                         break
-                    if event.key in (pygame.K_ESCAPE, pygame.K_q):
+                    if event.key == pygame.K_ESCAPE:
+                        screen = restore_windowed_mode()
+                        continue
+                    if event.key == pygame.K_q:
                         app_running = False
                         break
                     continue
                 if event.type != pygame.KEYDOWN:
                     continue
 
-                if event.key == pygame.K_ESCAPE or event.key == pygame.K_q:
+                if event.key == pygame.K_ESCAPE:
+                    screen = restore_windowed_mode()
+                    continue
+                if event.key == pygame.K_q:
                     app_running = False
                     break
                 if event.key == pygame.K_p:
@@ -398,11 +429,30 @@ def main():
                     if cleared_lines:
                         score_tracker.clear_lines(cleared_lines)
                     if pending_world_rotation:
+                        board_before_rotation = board
                         board, rotation_succeeded = apply_pending_world_rotation(
                             board, True
                         )
                         if rotation_succeeded:
                             pending_world_rotation = False
+                            animation_duration = animate_world_rotation(
+                                screen,
+                                board_before_rotation,
+                                board,
+                                score_status=score_tracker.get_status(),
+                                held_piece=held_piece,
+                                next_piece=_preview_piece(piece_queue),
+                            )
+                            if animation_duration is None:
+                                app_running = False
+                                break
+                            current_time = pygame.time.get_ticks()
+                            last_simulation_time = current_time
+                            last_sand_fall_time += animation_duration
+                            last_rotate_time += animation_duration
+                            next_move_repeat_time = current_time
+                            held_move_key = None
+                            rotation_animated = True
                         else:
                             game_over = True
                             game_over_reason = "方塊鎖定後旋轉世界失敗"
@@ -435,6 +485,8 @@ def main():
                         can_hold = False
                         grounded_since = None
                         lock_resets = 0
+                if rotation_animated:
+                    break
 
             if not app_running or restart_requested or return_to_title:
                 break
@@ -499,11 +551,29 @@ def main():
                         if cleared_lines:
                             score_tracker.clear_lines(cleared_lines)
                         if pending_world_rotation:
+                            board_before_rotation = board
                             board, rotation_succeeded = apply_pending_world_rotation(
                                 board, True
                             )
                             if rotation_succeeded:
                                 pending_world_rotation = False
+                                animation_duration = animate_world_rotation(
+                                    screen,
+                                    board_before_rotation,
+                                    board,
+                                    score_status=score_tracker.get_status(),
+                                    held_piece=held_piece,
+                                    next_piece=_preview_piece(piece_queue),
+                                )
+                                if animation_duration is None:
+                                    app_running = False
+                                    break
+                                current_time = pygame.time.get_ticks()
+                                last_simulation_time = current_time
+                                last_sand_fall_time += animation_duration
+                                last_rotate_time += animation_duration
+                                next_move_repeat_time = current_time
+                                held_move_key = None
                             else:
                                 game_over = True
                                 game_over_reason = "方塊鎖定後旋轉世界失敗"
@@ -540,6 +610,7 @@ def main():
         if restart_requested:
             continue
         if return_to_title:
+            game_over_sound.stop()
             if not show_start_screen():
                 app_running = False
             continue

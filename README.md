@@ -1,5 +1,22 @@
 # 俄羅斯方塊變異版
 
+## 安裝與啟動
+
+在專案根目錄執行：
+
+```powershell
+python -m pip install -r requirements.txt
+python src_final/main.py
+```
+
+## 遊戲音訊
+
+開始畫面使用 `assets/圖檔/背景.mp4` 與 `assets/音檔/原始音檔/-開場 -19.m4a`；遊戲進行時循環播放 `-輕快 -18.m4a`，遊戲結束時播放 `-失敗 -8.m4a`。這些音訊會由 FFmpeg 解碼，因此請保留 `imageio-ffmpeg` 依賴及上述素材檔案。
+
+## 世界旋轉
+
+世界旋轉仍會等目前方塊鎖定後才執行，並以約一秒的動畫呈現；動畫期間遊戲更新與方塊操作會暫停。
+
 ```text
 project_name/
 ├── .gitignore              # Git 忽略設定

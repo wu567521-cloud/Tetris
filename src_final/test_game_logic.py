@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import patch
 
+import pygame
+import ui
 from game_engine import (
     ScoreTracker,
     calculate_line_score,
@@ -25,10 +27,39 @@ from main import (
     spawn_new_piece,
     try_hold_piece,
 )
-from ui import get_game_over_action, get_game_over_button_rects
+from ui import (
+    WINDOWED_SIZE,
+    get_game_over_action,
+    get_game_over_button_rects,
+    handle_window_state_event,
+    restore_windowed_mode,
+)
 
 
 class GameLogicTests(unittest.TestCase):
+    def test_escape_restores_maximized_window_but_ignores_small_window(self):
+        screen = pygame.Surface((320, 240))
+        previous_maximized_state = ui._window_maximized
+        try:
+            ui._window_maximized = False
+            with (
+                patch.object(pygame.display, "get_surface", return_value=screen),
+                patch.object(pygame.display, "set_mode") as set_mode,
+            ):
+                self.assertIs(restore_windowed_mode(), screen)
+                set_mode.assert_not_called()
+
+                handle_window_state_event(
+                    pygame.event.Event(pygame.WINDOWMAXIMIZED)
+                )
+                restored_screen = pygame.Surface(WINDOWED_SIZE)
+                set_mode.return_value = restored_screen
+                self.assertIs(restore_windowed_mode(), restored_screen)
+                set_mode.assert_called_once_with(WINDOWED_SIZE, pygame.RESIZABLE)
+                self.assertFalse(ui._window_maximized)
+        finally:
+            ui._window_maximized = previous_maximized_state
+
     def test_piece_shape_merge_and_split_preserve_source_matrices(self):
         source_shape = [row[:] for row in SHAPES_MATRIX[3]]
         code = 123
