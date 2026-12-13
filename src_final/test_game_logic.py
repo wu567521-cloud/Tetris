@@ -2,6 +2,8 @@ import unittest
 from unittest.mock import patch
 
 from game_engine import (
+    ScoreTracker,
+    calculate_line_score,
     clear_full_rows,
     create_cross_board,
     move_piece,
@@ -23,7 +25,6 @@ from main import (
     spawn_new_piece,
     try_hold_piece,
 )
-from point計分模組 import ScoreTracker, calculate_line_score
 from ui import get_game_over_action, get_game_over_button_rects
 
 

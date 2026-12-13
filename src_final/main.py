@@ -10,6 +10,7 @@ from game_engine import (
     process_environment,
     rotate_piece,
     rotate_world,
+    ScoreTracker,
 )
 from block_handler import (
     SHAPES_MATRIX,
@@ -18,7 +19,6 @@ from block_handler import (
     merge_piece,
     special_block,
 )
-from point計分模組 import ScoreTracker
 from ui import (
     draw_cross_board,
     get_game_over_action,
