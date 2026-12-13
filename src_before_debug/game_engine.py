@@ -1,5 +1,3 @@
-import pygame
-
 # ==========================================
 # 全域常數設定（統一為 30x30 十字地圖）
 # ==========================================
@@ -90,9 +88,88 @@ def clear_full_rows(board):
 
 
 def clear_lines(board, score=0, queue=None):
-    """簡介 1.4 指定介面的包裝：回傳棋盤、分數及佇列。"""
+    """消除完整列並回傳棋盤、更新後的分數及原佇列。"""
     cleared_board, cleared = clear_full_rows(board)
-    return cleared_board, score, queue
+    return cleared_board, score + calculate_line_score(cleared), queue
+
+
+POINTS = {0: 0, 1: 100, 2: 300, 3: 500, 4: 800}
+
+
+def calculate_drop_score(distance, hard_drop=False):
+    """計算軟降或硬降分數。"""
+    if not isinstance(distance, int) or isinstance(distance, bool):
+        raise TypeError("下降格數必須是整數")
+    if distance < 0:
+        raise ValueError("下降格數不能為負數")
+    return distance * (2 if hard_drop else 1)
+
+
+def calculate_line_score(cleared_lines, level=1):
+    """計算消行分數，分數乘上消行前的等級。"""
+    if not isinstance(cleared_lines, int) or isinstance(cleared_lines, bool):
+        raise TypeError("消行數必須是整數")
+    if not isinstance(level, int) or isinstance(level, bool):
+        raise TypeError("等級必須是整數")
+    if not 0 <= cleared_lines <= 4:
+        raise ValueError("一次最多只能消除 4 行")
+    if level < 1:
+        raise ValueError("等級最小為 1")
+    return POINTS[cleared_lines] * level
+
+
+class ScoreTracker:
+    """保存並更新分數、消行數與等級。"""
+
+    def __init__(self, lines_per_level=10):
+        if not isinstance(lines_per_level, int) or isinstance(lines_per_level, bool):
+            raise TypeError("升級所需行數必須是整數")
+        if lines_per_level < 1:
+            raise ValueError("升級所需行數至少為 1")
+        self.lines_per_level = lines_per_level
+        self.reset()
+
+    def reset(self):
+        self.score = 0
+        self.lines = 0
+        self.level = 1
+
+    def add_soft_drop(self, distance=1):
+        gain = calculate_drop_score(distance)
+        self.score += gain
+        return gain
+
+    def add_hard_drop(self, distance):
+        gain = calculate_drop_score(distance, hard_drop=True)
+        self.score += gain
+        return gain
+
+    def clear_lines(self, cleared_lines):
+        gain = calculate_line_score(cleared_lines, self.level)
+        self.score += gain
+        self.lines += cleared_lines
+        self.level = 1 + self.lines // self.lines_per_level
+        return gain
+
+    def lock(self, cleared_lines=0, soft_drop_distance=0, hard_drop_distance=0):
+        if not isinstance(cleared_lines, int) or isinstance(cleared_lines, bool):
+            raise TypeError("消行數必須是整數")
+        if not 0 <= cleared_lines <= 4:
+            raise ValueError("一次最多只能消除 4 行")
+        gain = calculate_drop_score(soft_drop_distance)
+        gain += calculate_drop_score(hard_drop_distance, hard_drop=True)
+        gain += calculate_line_score(cleared_lines, self.level)
+        self.score += gain
+        self.lines += cleared_lines
+        self.level = 1 + self.lines // self.lines_per_level
+        return gain
+
+    def get_status(self):
+        return {
+            "score": self.score,
+            "lines": self.lines,
+            "level": self.level,
+        }
 
 
 # ==========================================

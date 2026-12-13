@@ -4,28 +4,21 @@ from game_engine import (
     process_environment,
     rotate_piece,
     move_piece,
-    hold_block,
-    FPS
+    FPS,
+    ScoreTracker,
+    clear_full_rows,
 )
-from block_handler import generate_piece, special_block
+from block_handler import (
+    SHAPES_MATRIX,
+    generate_piece,
+    merge_piece,
+    special_block,
+)
 from ui import draw_cross_board, draw_score
-from point計分模組 import ScoreTracker
-from game_engine import clear_full_rows
 
 # 遊戲時間參數 (毫秒)
 FALL_INTERVAL_MS = 1000      # 方塊每秒自動下落 1 格
 ROTATE_INTERVAL_MS = 20000   # 每 20 秒整個十字地圖順時針轉 90 度
-
-# 7 種方塊的基礎形狀矩陣 (1 代表有方塊，0 代表空白)
-SHAPES_MATRIX = {
-    1: [[0,0,0,0], [1,1,1,1], [0,0,0,0], [0,0,0,0]], # I
-    2: [[1,1], [1,1]],                               # O
-    3: [[0,1,0], [1,1,1], [0,0,0]],                  # T
-    4: [[0,1,1], [1,1,0], [0,0,0]],                  # S
-    5: [[1,1,0], [0,1,1], [0,0,0]],                  # Z
-    6: [[1,0,0], [1,1,1], [0,0,0]],                  # J
-    7: [[0,0,1], [1,1,1], [0,0,0]]                   # L
-}
 
 def spawn_new_piece(board, queue, times):
     """橋接函式：呼叫 block_handler 生成編碼，並轉換成 game_engine 需要的格式。"""
@@ -37,10 +30,7 @@ def spawn_new_piece(board, queue, times):
     raw_matrix = SHAPES_MATRIX[piece_type]
     
     # 將矩陣中的 1 替換成完整的 7 位數編碼
-    piece_matrix = [
-        [full_code if cell == 1 else 0 for cell in row]
-        for row in raw_matrix
-    ]
+    _, piece_matrix = merge_piece(full_code, raw_matrix)
     
     # 設定出生點在正上方通道頂端中央 (Row 0, Col 13)
     start_row, start_col = 0, 13
