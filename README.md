@@ -2,6 +2,13 @@
 
 ## Windows 一鍵安裝
 
+可直接使用獨立安裝檔 `dist\Tetris.exe`，不需要另外安裝 Python。
+第一次執行時，程式會自行解包並啟動遊戲。
+
+若要重新建置獨立安裝檔，可執行 `build_installer.bat`。
+
+原本的 Python 安裝方式：
+
 1. 確認電腦已安裝 Python 3，並可連上網路。
 2. 在專案根目錄雙擊 `install.bat`。
 3. 安裝程式會建立 `.venv/`，並只安裝 `requirements.txt` 列出的執行依賴。
