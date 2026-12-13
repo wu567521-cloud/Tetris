@@ -1,13 +1,6 @@
 import random
 
 import pygame
-from audio import (
-    GAME_OVER_SOUND,
-    GAMEPLAY_MUSIC,
-    load_sound_effect,
-    play_music,
-    stop_music,
-)
 from game_engine import (
     FPS,
     clear_full_rows,
@@ -27,13 +20,18 @@ from block_handler import (
     special_block,
 )
 from ui import (
+    GAME_OVER_SOUND,
+    GAMEPLAY_MUSIC,
     animate_world_rotation,
     draw_cross_board,
     get_game_over_action,
     handle_window_state_event,
     is_window_resize_event,
+    load_sound_effect,
+    play_music,
     restore_windowed_mode,
     show_start_screen,
+    stop_music,
 )
 
 

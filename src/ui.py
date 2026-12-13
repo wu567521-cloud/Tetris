@@ -1,17 +1,17 @@
+import io
 import math
+import subprocess
 from functools import lru_cache
 from pathlib import Path
 
 import imageio_ffmpeg
 import pygame
-from audio import OPENING_MUSIC, play_music, stop_music
 from block_handler import (
     ID_TO_COLOR,
     decode_piece_code,
     get_piece_color,
 )
 from game_engine import WELL_HEIGHT, WELL_LEFT, WELL_RIGHT
-
 
 CELL_SIZE = 30
 BLOCK_IMAGE_FILES = {
@@ -35,7 +35,63 @@ BUTTON = (69, 120, 54)
 BUTTON_HOVER = (91, 150, 66)
 BUTTON_PRESSED = (47, 91, 42)
 WINDOWED_SIZE = (960, 640)
+AUDIO_DIR = (
+    Path(__file__).resolve().parent.parent
+    / "assets"
+    / "音檔"
+    / "原始音檔"
+)
+OPENING_MUSIC = AUDIO_DIR / "-開場 -19.m4a"
+GAMEPLAY_MUSIC = AUDIO_DIR / "-輕快 -18.m4a"
+GAME_OVER_SOUND = AUDIO_DIR / "-失敗 -8.m4a"
+
+_music_stream = None
 _window_maximized = False
+
+
+@lru_cache(maxsize=8)
+def _decode_audio_to_wav(path):
+    return subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(),
+            "-v",
+            "error",
+            "-i",
+            path,
+            "-vn",
+            "-f",
+            "wav",
+            "-acodec",
+            "pcm_s16le",
+            "pipe:1",
+        ],
+        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    ).stdout
+
+
+def play_music(path, loop=True):
+    global _music_stream
+    if pygame.mixer.get_init() is None:
+        pygame.mixer.init()
+    _music_stream = io.BytesIO(_decode_audio_to_wav(str(path)))
+    pygame.mixer.music.load(_music_stream, namehint=".wav")
+    pygame.mixer.music.play(loops=-1 if loop else 0)
+
+
+def stop_music():
+    global _music_stream
+    if pygame.mixer.get_init() is not None:
+        pygame.mixer.music.stop()
+    _music_stream = None
+
+
+@lru_cache(maxsize=8)
+def load_sound_effect(path):
+    if pygame.mixer.get_init() is None:
+        pygame.mixer.init()
+    return pygame.mixer.Sound(file=io.BytesIO(_decode_audio_to_wav(str(path))))
 
 
 def handle_window_state_event(event):
@@ -300,7 +356,9 @@ def show_start_screen():
 
         while running:
             mouse_pos = pygame.mouse.get_pos()  # 取得滑鼠目前位置
-            button_hovered = button_rect.collidepoint(mouse_pos)  # 判斷滑鼠是否停在按鈕上
+            button_hovered = button_rect.collidepoint(
+                mouse_pos
+            )  # 判斷滑鼠是否停在按鈕上
             button_down = False  # 記錄本幀是否正在按下按鈕
 
             for event in pygame.event.get():  # 讀取鍵盤、滑鼠與視窗事件
@@ -347,8 +405,12 @@ def show_start_screen():
                 max(1, min(330, height - 64)),
             )  # 建立中央選單面板
             panel_rect.center = (width // 2, height // 2)  # 將面板置於畫面中央
-            pygame.draw.rect(screen, PANEL, panel_rect, border_radius=12)  # 繪製面板底色
-            pygame.draw.rect(screen, PANEL_BORDER, panel_rect, width=2, border_radius=12)  # 繪製面板外框
+            pygame.draw.rect(
+                screen, PANEL, panel_rect, border_radius=12
+            )  # 繪製面板底色
+            pygame.draw.rect(
+                screen, PANEL_BORDER, panel_rect, width=2, border_radius=12
+            )  # 繪製面板外框
 
             draw_centered_text(
                 screen,
@@ -375,13 +437,21 @@ def show_start_screen():
                     (width // 2, height // 2 + 4),
                 )
 
-            button_color = BUTTON_PRESSED if button_down else BUTTON_HOVER if button_hovered else BUTTON  # 依滑鼠狀態選擇按鈕顏色
-            pygame.draw.rect(screen, button_color, button_rect, border_radius=8)  # 繪製滑鼠可操作的開始按鈕
-            draw_centered_text(screen, "開始遊戲", button_font, TEXT, button_rect.center)  # 繪製按鈕文字
+            button_color = (
+                BUTTON_PRESSED
+                if button_down
+                else BUTTON_HOVER if button_hovered else BUTTON
+            )  # 依滑鼠狀態選擇按鈕顏色
+            pygame.draw.rect(
+                screen, button_color, button_rect, border_radius=8
+            )  # 繪製滑鼠可操作的開始按鈕
+            draw_centered_text(
+                screen, "開始遊戲", button_font, TEXT, button_rect.center
+            )  # 繪製按鈕文字
 
             draw_centered_text(
                 screen,
-                "最大化時按 Esc 還原小視窗",
+                "要切英文輸入",
                 hint_font,
                 MUTED_TEXT,
                 (width // 2, height - 42),
@@ -405,6 +475,7 @@ def main():
 
 if __name__ == "__main__":
     main()  # 直接執行此檔案時啟動遊戲
+
 
 def _draw_encoded_cell(screen, rect, cell):
     _, piece_type, special_attr = decode_piece_code(cell)
@@ -507,9 +578,7 @@ def _get_board_layout(screen_size, board):
     sidebar_width = max(150, min(250, width // 4))
     hold_panel_width = max(96, min(140, width // 6))
     left_reserved_width = hold_panel_width + 16
-    board_area_width = max(
-        1, width - sidebar_width - 30 - left_reserved_width
-    )
+    board_area_width = max(1, width - sidebar_width - 30 - left_reserved_width)
     cell_size = max(
         1,
         min(
@@ -519,9 +588,7 @@ def _get_board_layout(screen_size, board):
     )
     board_width = board_cols * cell_size
     board_height = board_rows * cell_size
-    offset_x = left_reserved_width + max(
-        0, (board_area_width - board_width) // 2
-    )
+    offset_x = left_reserved_width + max(0, (board_area_width - board_width) // 2)
     offset_y = max(8, (height - board_height) // 2)
     return (
         offset_x,
@@ -723,7 +790,6 @@ def draw_cross_board(
         "↑ / X / Z 旋轉",
         "C 暫存",
         "P 暫停",
-        "Esc 還原 / Q 離開",
     )
     for index, control in enumerate(controls):
         draw_paper_label(
@@ -930,4 +996,3 @@ def animate_world_rotation(
     )
     pygame.display.flip()
     return pygame.time.get_ticks() - transition_started
-
