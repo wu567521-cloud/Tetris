@@ -4,7 +4,6 @@
 project_name/
 ├── .gitignore              # Git 忽略設定
 ├── README.md               # 專案說明與教學
-├── LICENSE                 # 授權協議
 ├── requirements.txt        # Python 依賴套件
 ├── src/
 │   ├── main.py             # 入口檔案
