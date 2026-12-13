@@ -23,8 +23,10 @@ from ui import (
     GAME_OVER_SOUND,
     GAMEPLAY_MUSIC,
     animate_world_rotation,
+    close_background_video,
     draw_cross_board,
     get_game_over_action,
+    get_background_frame,
     handle_window_state_event,
     is_window_resize_event,
     load_sound_effect,
@@ -248,6 +250,7 @@ def apply_pending_world_rotation(board, pending_world_rotation):
 
 def main():
     if not show_start_screen():
+        close_background_video()
         pygame.quit()
         return
     screen = pygame.display.get_surface()
@@ -440,6 +443,7 @@ def main():
                                 score_status=score_tracker.get_status(),
                                 held_piece=held_piece,
                                 next_piece=_preview_piece(piece_queue),
+                                background_frame_provider=get_background_frame,
                             )
                             if animation_duration is None:
                                 app_running = False
@@ -562,6 +566,7 @@ def main():
                                     score_status=score_tracker.get_status(),
                                     held_piece=held_piece,
                                     next_piece=_preview_piece(piece_queue),
+                                    background_frame_provider=get_background_frame,
                                 )
                                 if animation_duration is None:
                                     app_running = False
@@ -600,6 +605,7 @@ def main():
                 paused=paused,
                 game_over=game_over,
                 game_over_reason=game_over_reason,
+                background_frame=get_background_frame(screen.get_size()),
             )
             pygame.display.flip()
 
@@ -613,6 +619,7 @@ def main():
                 app_running = False
             continue
 
+    close_background_video()
     pygame.quit()
 
 
