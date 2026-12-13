@@ -21,6 +21,7 @@ from ui import (
 
 
 FALL_INTERVAL_MS = 1000
+SAND_FALL_INTERVAL_MS = 500  # 已落地的流沙方塊：一般方塊下落速度的兩倍
 ROTATE_INTERVAL_MS = 20000
 MOVE_REPEAT_DELAY_MS = 250
 MOVE_REPEAT_INTERVAL_MS = 80
@@ -235,6 +236,16 @@ def _ghost_piece(board, piece):
         ghost = moved
 
 
+def apply_pending_world_rotation(board, pending_world_rotation):
+    """方塊鎖定後才旋轉整個世界；活動方塊移動時不旋轉。"""
+    if not pending_world_rotation:
+        return board, False
+
+    # 此時呼叫端已確認方塊落地／鎖定，因此活動方塊不再參與旋轉排除。
+    rotated_board, _, rotation_succeeded = rotate_world(board, None)
+    return rotated_board, rotation_succeeded
+
+
 def main():
     if not show_start_screen():
         pygame.quit()
@@ -266,8 +277,11 @@ def main():
         next_move_repeat_time = 0
         grounded_since = None
         lock_resets = 0
+        # 只在方塊鎖定後執行；計時到點時先排定旋轉，不打斷目前活動方塊的移動。
+        pending_world_rotation = False
         current_time = pygame.time.get_ticks()
         last_simulation_time = current_time
+        last_sand_fall_time = current_time
         last_rotate_time = current_time
         restart_requested = False
         return_to_title = False
@@ -336,6 +350,7 @@ def main():
                     if paused:
                         paused_duration = current_time - pause_started
                         last_simulation_time += paused_duration
+                        last_sand_fall_time += paused_duration
                         last_rotate_time += paused_duration
                         if grounded_since is not None:
                             grounded_since += paused_duration
@@ -391,13 +406,23 @@ def main():
                     board, cleared_lines = clear_full_rows(board)
                     if cleared_lines:
                         score_tracker.clear_lines(cleared_lines)
+                    if pending_world_rotation:
+                        board, rotation_succeeded = apply_pending_world_rotation(
+                            board, True
+                        )
+                        if rotation_succeeded:
+                            pending_world_rotation = False
+                        else:
+                            game_over = True
+                            game_over_reason = "方塊鎖定後旋轉世界失敗"
                     can_hold = True
-                    active_piece, piece_queue, times_counter, success, board = (
-                        spawn_new_piece(board, piece_queue, times_counter)
-                    )
-                    game_over = not success
-                    if game_over:
-                        game_over_reason = "新方塊無法出生"
+                    if not game_over:
+                        active_piece, piece_queue, times_counter, success, board = (
+                            spawn_new_piece(board, piece_queue, times_counter)
+                        )
+                        game_over = not success
+                        if game_over:
+                            game_over_reason = "新方塊無法出生"
                     grounded_since = None
                     lock_resets = 0
                 elif event.key == pygame.K_c and can_hold:
@@ -445,23 +470,15 @@ def main():
                     )
 
                 while current_time - last_rotate_time >= ROTATE_INTERVAL_MS:
-                    board, active_piece, rotation_succeeded = rotate_world(
-                        board, active_piece
-                    )
+                    # 時間到只排定旋轉；等目前方塊鎖定後再執行世界旋轉。
+                    pending_world_rotation = True
                     last_rotate_time += ROTATE_INTERVAL_MS
-                    if not rotation_succeeded:
-                        game_over = True
-                        game_over_reason = "地圖旋轉後沒有可用的活動方塊位置"
-                        break
 
                 while (
                     not game_over
                     and current_time - last_simulation_time >= FALL_INTERVAL_MS
                 ):
                     last_simulation_time += FALL_INTERVAL_MS
-                    board = process_environment(
-                        board, active_piece, apply_gravity=True
-                    )
                     old_position = list(active_piece["position"])
                     board, active_piece = move_piece(
                         board, "D", active_piece
@@ -472,6 +489,17 @@ def main():
                     else:
                         grounded_since = None
 
+                # 流沙在方塊已落地後以 500ms 為週期繼續移動，
+                # 因此相較一般方塊的 1000ms 下落間隔快兩倍。
+                while (
+                    not game_over
+                    and current_time - last_sand_fall_time >= SAND_FALL_INTERVAL_MS
+                ):
+                    last_sand_fall_time += SAND_FALL_INTERVAL_MS
+                    board = process_environment(
+                        board, active_piece, apply_gravity=True
+                    )
+
                 if _is_grounded(board, active_piece):
                     if grounded_since is None:
                         grounded_since = current_time
@@ -479,13 +507,23 @@ def main():
                         board, cleared_lines = clear_full_rows(board)
                         if cleared_lines:
                             score_tracker.clear_lines(cleared_lines)
+                        if pending_world_rotation:
+                            board, rotation_succeeded = apply_pending_world_rotation(
+                                board, True
+                            )
+                            if rotation_succeeded:
+                                pending_world_rotation = False
+                            else:
+                                game_over = True
+                                game_over_reason = "方塊鎖定後旋轉世界失敗"
                         can_hold = True
-                        active_piece, piece_queue, times_counter, success, board = (
-                            spawn_new_piece(board, piece_queue, times_counter)
-                        )
-                        game_over = not success
-                        if game_over:
-                            game_over_reason = "新方塊無法出生"
+                        if not game_over:
+                            active_piece, piece_queue, times_counter, success, board = (
+                                spawn_new_piece(board, piece_queue, times_counter)
+                            )
+                            game_over = not success
+                            if game_over:
+                                game_over_reason = "新方塊無法出生"
                         grounded_since = None
                         lock_resets = 0
                 else:

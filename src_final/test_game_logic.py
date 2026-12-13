@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from game_engine import (
     clear_full_rows,
@@ -8,7 +9,14 @@ from game_engine import (
     rotate_world,
 )
 from block_handler import decode_piece_code, special_block
-from main import place_piece_at_top, spawn_new_piece, try_hold_piece
+from main import (
+    FALL_INTERVAL_MS,
+    SAND_FALL_INTERVAL_MS,
+    apply_pending_world_rotation,
+    place_piece_at_top,
+    spawn_new_piece,
+    try_hold_piece,
+)
 from point計分模組 import ScoreTracker, calculate_line_score
 from ui import get_game_over_action, get_game_over_button_rects
 
@@ -89,6 +97,32 @@ class GameLogicTests(unittest.TestCase):
         self.assertEqual(special_block((0, 0, 1)), 3)
         with self.assertRaises(ValueError):
             special_block((0, 0, 0))
+
+    @patch("block_handler.random.choices", return_value=[3])
+    def test_special_block_weight_is_restored_to_original_ratio(self, choices_mock):
+        self.assertEqual(special_block(), 3)
+        choices_mock.assert_called_once_with(
+            (1, 2, 3),
+            weights=(2, 1, 1),
+            k=1,
+        )
+
+    def test_sand_fall_interval_is_twice_normal_speed(self):
+        self.assertEqual(FALL_INTERVAL_MS, 1000)
+        self.assertEqual(SAND_FALL_INTERVAL_MS, 500)
+        self.assertEqual(FALL_INTERVAL_MS // SAND_FALL_INTERVAL_MS, 2)
+
+    def test_pending_world_rotation_requires_lock_signal(self):
+        board = create_cross_board()
+        board[10][10] = 11
+
+        unchanged, executed = apply_pending_world_rotation(board, False)
+        self.assertIs(unchanged, board)
+        self.assertFalse(executed)
+
+        rotated, executed = apply_pending_world_rotation(board, True)
+        self.assertTrue(executed)
+        self.assertEqual(rotated[10][19], 11)
 
     def test_failed_hold_swap_preserves_active_and_held_pieces(self):
         board = create_cross_board()

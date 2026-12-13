@@ -1,6 +1,7 @@
 import sys
 
 import pygame
+from point計分模組 import ScoreTracker, calculate_drop_score, calculate_line_score
 
 
 BACKGROUND = (14, 18, 27)  # 全螢幕深色背景
@@ -193,4 +194,11 @@ def draw_cross_board(screen, board):
                 elif special_attr == 3:
                     inner_rect = rect.inflate(-10, -10)
                     pygame.draw.rect(screen, (255, 240, 180), inner_rect, 2)
+
+
+def draw_score(screen, score):
+    """在畫面右上角顯示目前分數。"""
+    font = pygame.font.SysFont("Microsoft JhengHei", 28)
+    label = font.render(f"分數：{score}", True, TEXT)
+    screen.blit(label, (20, 20))
 

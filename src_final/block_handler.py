@@ -2,6 +2,32 @@
 import random
 
 
+TYPE_ID_TO_KIND = {
+    1: "I",
+    2: "O",
+    3: "T",
+    4: "S",
+    5: "Z",
+    6: "J",
+    7: "L",
+}
+
+ID_TO_COLOR = {
+    1: (53, 207, 227),
+    2: (241, 204, 74),
+    3: (166, 91, 208),
+    4: (71, 181, 103),
+    5: (221, 80, 76),
+    6: (74, 121, 210),
+    7: (229, 145, 65),
+}
+
+PIECE_COLORS = {
+    kind: ID_TO_COLOR[piece_id]
+    for piece_id, kind in TYPE_ID_TO_KIND.items()
+}
+
+
 def generate_piece(queue, times):
 
     # 定義七種方塊的編碼
@@ -41,7 +67,11 @@ def generate_piece(queue, times):
     return a, queue, next_times
 
 def special_block(weights=(2, 1, 1)):
-    """依照正常、鉚釘、流沙的權重回傳特殊屬性。"""
+    """依照正常、鉚釘、流沙的權重回傳特殊屬性。
+
+    備註：預設權重為 2:1:1，恢復一般方塊的原始數量比例。
+    流沙方塊的速度另外處理，不會藉由增加權重來讓數量加倍。
+    """
     if (
         len(weights) != 3
         or any(
@@ -65,6 +95,48 @@ def decode_piece_code(code):
     if piece_type not in range(1, 8) or special_attr not in (1, 2, 3):
         raise ValueError("方塊編碼包含無效種類或特殊屬性")
     return code // 10000, piece_type, special_attr
+
+
+def encode_piece_code(times, piece_type, special_attr, color=None):
+    """組合方塊生成序號、種類與特殊屬性；顏色欄位保留為相容參數。"""
+    if not isinstance(times, int) or isinstance(times, bool) or times < 0:
+        raise ValueError("times 必須是非負整數")
+    if piece_type not in TYPE_ID_TO_KIND:
+        raise ValueError("方塊種類必須介於 1 到 7")
+    if special_attr not in (1, 2, 3):
+        raise ValueError("特殊屬性必須為 1、2 或 3")
+    if color is not None:
+        if not isinstance(color, int) or isinstance(color, bool) or not 0 <= color <= 99:
+            raise ValueError("顏色編碼必須介於 0 到 99")
+    return times * 10000 + piece_type * 10 + special_attr
+
+
+def get_piece_color(kind):
+    """依方塊種類回傳 RGB 顏色。"""
+    if kind not in PIECE_COLORS:
+        raise ValueError(f"未知的方塊種類：{kind}")
+    return PIECE_COLORS[kind]
+
+
+def merge_piece(piece_code, board):
+    """確認方塊編碼並回傳不可變地合併後的棋盤副本。"""
+    decode_piece_code(piece_code)
+    if not isinstance(board, list):
+        raise TypeError("board 必須是二維串列")
+    return [row[:] for row in board]
+
+
+def split_piece(piece_code, board):
+    """從棋盤中移除指定編碼的方塊格。"""
+    decode_piece_code(piece_code)
+    if not isinstance(board, list):
+        raise TypeError("board 必須是二維串列")
+    new_board = [row[:] for row in board]
+    for row_index, row in enumerate(new_board):
+        for col_index, cell in enumerate(row):
+            if cell == piece_code:
+                new_board[row_index][col_index] = 0
+    return piece_code, new_board
 
 
 def delete_piece(piece_code, board):

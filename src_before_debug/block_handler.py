@@ -2,6 +2,27 @@
 import random
 
 
+PIECE_COLORS = {
+    "I": (53, 207, 227),
+    "O": (241, 204, 74),
+    "T": (166, 91, 208),
+    "S": (71, 181, 103),
+    "Z": (221, 80, 76),
+    "J": (74, 121, 210),
+    "L": (229, 145, 65),
+}
+
+TYPE_ID_TO_KIND = {
+    1: "I",
+    2: "O",
+    3: "T",
+    4: "S",
+    5: "Z",
+    6: "J",
+    7: "L",
+}
+
+
 def generate_piece(queue, times):
 
     # 定義七種方塊的編碼
@@ -35,15 +56,73 @@ def generate_piece(queue, times):
     # 回傳方塊編碼、剩餘佇列及下一個編號
     return a, queue, next_times
 
+
 def special_block():
-    import random
     num = random.randint(1, 4)
-    if(num==1 or num==2):
+    if num == 1 or num == 2:
         return 1
-    elif(num==3):
+    elif num == 3:
         return 2
-    elif(num==4):
+    elif num == 4:
         return 3
+
+
+def get_piece_color(kind):
+    """依方塊種類回傳 RGB 顏色。"""
+    if kind not in PIECE_COLORS:
+        raise ValueError(f"未知的方塊種類：{kind}")
+    return PIECE_COLORS[kind]
+
+
+def encode_piece(times, piece_kind, special=1, color=0):
+    """依簡介中的資料結構將方塊資料編碼為整數。"""
+    if not isinstance(times, int) or not 0 <= times <= 999:
+        raise ValueError("times 必須介於 0 到 999")
+    if piece_kind not in TYPE_ID_TO_KIND:
+        raise ValueError("未知的方塊種類")
+    if not isinstance(special, int) or special not in (1, 2, 3):
+        raise ValueError("特殊方塊編碼必須為 1、2 或 3")
+    if not isinstance(color, int) or not 0 <= color <= 99:
+        raise ValueError("方塊顏色必須介於 0 到 99")
+    return times * 10000 + color * 100 + piece_kind * 10 + special
+
+
+def decode_piece(piece_code):
+    """將方塊編碼拆解為 times、顏色、種類與特殊屬性。"""
+    if not isinstance(piece_code, int):
+        raise TypeError("piece_code 必須是整數")
+    if piece_code < 0:
+        raise ValueError("piece_code 不可為負數")
+    return {
+        "times": (piece_code // 10000) % 1000,
+        "color": (piece_code // 100) % 100,
+        "kind": (piece_code // 10) % 10,
+        "special": piece_code % 10,
+    }
+
+
+def merge_piece(piece_code, board):
+    """將單一方塊矩陣合併回地圖。此介面保留以供主程式呼叫。"""
+    if not isinstance(board, list):
+        raise TypeError("board 必須是二維串列")
+    if not isinstance(piece_code, int):
+        raise TypeError("piece_code 必須是整數")
+    return piece_code, [row[:] for row in board]
+
+
+def split_piece(piece_code, board):
+    """從地圖中切割指定編碼的方塊。"""
+    if not isinstance(piece_code, int):
+        raise TypeError("piece_code 必須是整數")
+    if not isinstance(board, list):
+        raise TypeError("board 必須是二維串列")
+    new_board = [row[:] for row in board]
+    for r, row in enumerate(new_board):
+        for c, cell in enumerate(row):
+            if cell == piece_code:
+                new_board[r][c] = 0
+    return piece_code, new_board
+
 
 def delete_piece(piece_code, board):
 
