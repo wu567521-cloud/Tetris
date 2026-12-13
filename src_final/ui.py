@@ -1,7 +1,10 @@
+import math
 from functools import lru_cache
 from pathlib import Path
 
+import imageio_ffmpeg
 import pygame
+from audio import OPENING_MUSIC, play_music, stop_music
 from block_handler import (
     ID_TO_COLOR,
     decode_piece_code,
@@ -17,19 +20,40 @@ BLOCK_IMAGE_FILES = {
     3: "流沙方塊.png",
 }
 BLOCK_IMAGE_DIR = Path(__file__).resolve().parent.parent / "assets" / "圖檔"
-BACKGROUND = (14, 18, 27)  # 深色背景
-PANEL = (24, 32, 46)  # 標題與按鈕的面板底色
-PANEL_BORDER = (51, 70, 94)  # 面板外框顏色
-TEXT = (238, 242, 247)  # 主要文字顏色
-MUTED_TEXT = (154, 171, 191)  # 次要提示文字顏色
-BUTTON = (45, 118, 180)  # 一般按鈕顏色
-BUTTON_HOVER = (62, 143, 210)  # 滑鼠移到按鈕上時的顏色
-BUTTON_PRESSED = (35, 94, 148)  # 滑鼠點擊按鈕時的顏色
+BACKGROUND_VIDEO = BLOCK_IMAGE_DIR / "背景.mp4"
+BACKGROUND = (16, 32, 22)
+PANEL = (22, 45, 30)
+PANEL_BORDER = (119, 151, 88)
+TEXT = (240, 244, 222)
+MUTED_TEXT = (194, 211, 172)
+BUTTON = (69, 120, 54)
+BUTTON_HOVER = (91, 150, 66)
+BUTTON_PRESSED = (47, 91, 42)
 
 
 def draw_centered_text(surface, text, font, color, center):
     label = font.render(text, True, color)  # 產生 pygame 文字圖像
     surface.blit(label, label.get_rect(center=center))  # 將文字置中繪製
+
+
+def _scale_video_frame(frame, source_size, target_size):
+    image = pygame.image.frombuffer(frame, source_size, "RGB").copy()
+    return pygame.transform.smoothscale(image, target_size)
+
+
+def _open_background_video(screen_size):
+    reader = imageio_ffmpeg.read_frames(str(BACKGROUND_VIDEO), pix_fmt="rgb24")
+    try:
+        metadata = next(reader)
+        first_frame = next(reader)
+    except StopIteration as exc:
+        reader.close()
+        raise RuntimeError(f"背景影片沒有可播放影格：{BACKGROUND_VIDEO}") from exc
+    return (
+        reader,
+        metadata,
+        _scale_video_frame(first_frame, metadata["size"], screen_size),
+    )
 
 
 @lru_cache(maxsize=3)
@@ -105,71 +129,103 @@ def show_start_screen():
     button_rect.center = (width // 2, height // 2 + 76)  # 將按鈕置中偏下
     running = True  # 控制程式是否持續執行
     started = False  # 記錄玩家是否點擊開始遊戲
+    video_reader = None
 
-    while running:
-        mouse_pos = pygame.mouse.get_pos()  # 取得滑鼠目前位置
-        button_hovered = button_rect.collidepoint(mouse_pos)  # 判斷滑鼠是否停在按鈕上
-        button_down = False  # 記錄本幀是否正在按下按鈕
+    try:
+        play_music(OPENING_MUSIC)
 
-        for event in pygame.event.get():  # 讀取鍵盤、滑鼠與視窗事件
-            if event.type == pygame.QUIT:
-                running = False  # 按右上角關閉遊戲
-            elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
-                running = False  # 按 Esc 離開遊戲
-            elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                if button_hovered:
-                    button_down = True  # 滑鼠左鍵按下按鈕
-            elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
-                if button_hovered:
-                    started = True  # 滑鼠左鍵放開後開始遊戲
-                    running = False
-
-        screen.fill(BACKGROUND)  # 清除上一幀並填入深色背景
-
-        panel_rect = pygame.Rect(0, 0, min(680, width - 64), 330)  # 建立中央選單面板
-        panel_rect.center = (width // 2, height // 2)  # 將面板置於畫面中央
-        pygame.draw.rect(screen, PANEL, panel_rect, border_radius=12)  # 繪製面板底色
-        pygame.draw.rect(screen, PANEL_BORDER, panel_rect, width=2, border_radius=12)  # 繪製面板外框
-
-        draw_centered_text(
-            screen,
-            "俄羅斯方塊變異版",
-            title_font,
-            TEXT,
-            (width // 2, height // 2 - 64),
+        video_reader, video_metadata, background_frame = _open_background_video(
+            screen.get_size()
         )
+        frame_interval_ms = max(1, round(1000 / video_metadata["fps"]))
+        next_video_frame_at = pygame.time.get_ticks() + frame_interval_ms
 
-        if started:  # 玩家已按下開始遊戲按鈕
+        while running:
+            mouse_pos = pygame.mouse.get_pos()  # 取得滑鼠目前位置
+            button_hovered = button_rect.collidepoint(mouse_pos)  # 判斷滑鼠是否停在按鈕上
+            button_down = False  # 記錄本幀是否正在按下按鈕
+
+            for event in pygame.event.get():  # 讀取鍵盤、滑鼠與視窗事件
+                if event.type == pygame.QUIT:
+                    running = False  # 按右上角關閉遊戲
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                    running = False  # 按 Esc 離開遊戲
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    if button_hovered:
+                        button_down = True  # 滑鼠左鍵按下按鈕
+                elif event.type == pygame.MOUSEBUTTONUP and event.button == 1:
+                    if button_hovered:
+                        started = True  # 滑鼠左鍵放開後開始遊戲
+                        running = False
+
+            current_time = pygame.time.get_ticks()
+            if current_time >= next_video_frame_at:
+                try:
+                    frame = next(video_reader)
+                except StopIteration:
+                    video_reader.close()
+                    video_reader, video_metadata, background_frame = (
+                        _open_background_video(screen.get_size())
+                    )
+                    frame_interval_ms = max(1, round(1000 / video_metadata["fps"]))
+                else:
+                    background_frame = _scale_video_frame(
+                        frame,
+                        video_metadata["size"],
+                        screen.get_size(),
+                    )
+                next_video_frame_at = current_time + frame_interval_ms
+
+            screen.blit(background_frame, (0, 0))
+
+            panel_rect = pygame.Rect(0, 0, min(680, width - 64), 330)  # 建立中央選單面板
+            panel_rect.center = (width // 2, height // 2)  # 將面板置於畫面中央
+            pygame.draw.rect(screen, PANEL, panel_rect, border_radius=12)  # 繪製面板底色
+            pygame.draw.rect(screen, PANEL_BORDER, panel_rect, width=2, border_radius=12)  # 繪製面板外框
+
             draw_centered_text(
                 screen,
-                "遊戲即將開始",
-                hint_font,
-                MUTED_TEXT,
-                (width // 2, height // 2 + 4),
+                "俄羅斯方塊變異版",
+                title_font,
+                TEXT,
+                (width // 2, height // 2 - 64),
             )
-        else:  # 尚未開始遊戲時顯示準備提示
+
+            if started:  # 玩家已按下開始遊戲按鈕
+                draw_centered_text(
+                    screen,
+                    "遊戲即將開始",
+                    hint_font,
+                    MUTED_TEXT,
+                    (width // 2, height // 2 + 4),
+                )
+            else:  # 尚未開始遊戲時顯示準備提示
+                draw_centered_text(
+                    screen,
+                    "準備好接受變異方塊的挑戰",
+                    hint_font,
+                    MUTED_TEXT,
+                    (width // 2, height // 2 + 4),
+                )
+
+            button_color = BUTTON_PRESSED if button_down else BUTTON_HOVER if button_hovered else BUTTON  # 依滑鼠狀態選擇按鈕顏色
+            pygame.draw.rect(screen, button_color, button_rect, border_radius=8)  # 繪製滑鼠可操作的開始按鈕
+            draw_centered_text(screen, "開始遊戲", button_font, TEXT, button_rect.center)  # 繪製按鈕文字
+
             draw_centered_text(
                 screen,
-                "準備好接受變異方塊的挑戰",
+                "按 Esc 離開遊戲",
                 hint_font,
                 MUTED_TEXT,
-                (width // 2, height // 2 + 4),
+                (width // 2, height - 42),
             )
 
-        button_color = BUTTON_PRESSED if button_down else BUTTON_HOVER if button_hovered else BUTTON  # 依滑鼠狀態選擇按鈕顏色
-        pygame.draw.rect(screen, button_color, button_rect, border_radius=8)  # 繪製滑鼠可操作的開始按鈕
-        draw_centered_text(screen, "開始遊戲", button_font, TEXT, button_rect.center)  # 繪製按鈕文字
-
-        draw_centered_text(
-            screen,
-            "按 Esc 離開遊戲",
-            hint_font,
-            MUTED_TEXT,
-            (width // 2, height - 42),
-        )
-
-        pygame.display.flip()  # 顯示本幀畫面
-        clock.tick(60)  # 將畫面更新限制在每秒 60 幀
+            pygame.display.flip()  # 顯示本幀畫面
+            clock.tick(60)  # 將畫面更新限制在每秒 60 幀
+    finally:
+        if video_reader is not None:
+            video_reader.close()
+        stop_music()
 
     return started
 
@@ -245,6 +301,39 @@ def get_game_over_action(position, screen_size):
     return None
 
 
+def _get_board_layout(screen_size, board):
+    width, height = screen_size
+    board_rows = len(board)
+    board_cols = len(board[0])
+    sidebar_width = max(150, min(250, width // 4))
+    hold_panel_width = max(96, min(140, width // 6))
+    left_reserved_width = hold_panel_width + 16
+    board_area_width = max(
+        1, width - sidebar_width - 30 - left_reserved_width
+    )
+    cell_size = max(
+        1,
+        min(
+            board_area_width // board_cols,
+            max(1, (height - 32) // board_rows),
+        ),
+    )
+    board_width = board_cols * cell_size
+    board_height = board_rows * cell_size
+    offset_x = left_reserved_width + max(
+        0, (board_area_width - board_width) // 2
+    )
+    offset_y = max(8, (height - board_height) // 2)
+    return (
+        offset_x,
+        offset_y,
+        cell_size,
+        board_width,
+        board_height,
+        hold_panel_width,
+    )
+
+
 def draw_cross_board(
     screen,
     board,
@@ -258,26 +347,19 @@ def draw_cross_board(
     game_over_reason="",
 ):
     """繪製棋盤與目前遊戲狀態；格子依視窗尺寸自動縮放。"""
-    screen.fill((14, 18, 27))  # 填入深色背景
+    screen.fill(BACKGROUND)  # 填入深綠色背景
 
     if not board or not board[0]:
         return
     width, height = screen.get_size()
-    board_rows = len(board)
-    board_cols = len(board[0])
-    sidebar_width = max(150, min(250, width // 4))
-    board_area_width = max(1, width - sidebar_width - 30)
-    cell_size = max(
-        1,
-        min(
-            board_area_width // board_cols,
-            max(1, (height - 32) // board_rows),
-        ),
-    )
-    board_width = board_cols * cell_size
-    board_height = board_rows * cell_size
-    offset_x = max(8, (board_area_width - board_width) // 2 + 8)
-    offset_y = max(8, (height - board_height) // 2)
+    (
+        offset_x,
+        offset_y,
+        cell_size,
+        board_width,
+        board_height,
+        hold_panel_width,
+    ) = _get_board_layout(screen.get_size(), board)
     active_cells = set()
     if active_piece:
         start_row, start_col = active_piece["position"]
@@ -326,6 +408,15 @@ def draw_cross_board(
                 )
                 pygame.draw.rect(screen, (188, 201, 218), rect, max(1, cell_size // 10))
 
+    hold_panel = pygame.Rect(
+        8,
+        16,
+        hold_panel_width,
+        144,
+    )
+    pygame.draw.rect(screen, PANEL, hold_panel, border_radius=8)
+    pygame.draw.rect(screen, PANEL_BORDER, hold_panel, width=1, border_radius=8)
+
     panel_x = offset_x + board_width + 16
     panel_width = max(1, width - panel_x - 8)
     panel = pygame.Rect(panel_x, 16, panel_width, max(1, height - 32))
@@ -334,6 +425,17 @@ def draw_cross_board(
     title_font = pygame.font.SysFont("Microsoft JhengHei", max(16, min(24, cell_size)))
     body_font = pygame.font.SysFont("Microsoft JhengHei", max(12, min(17, cell_size - 3)))
     small_font = pygame.font.SysFont("Microsoft JhengHei", max(11, min(14, cell_size - 5)))
+
+    hold_label = small_font.render("暫存 (C)", True, MUTED_TEXT)
+    screen.blit(hold_label, (hold_panel.x + 10, hold_panel.y + 10))
+    hold_cell_size = max(8, min(16, (hold_panel_width - 20) // 5))
+    _draw_piece_preview(
+        screen,
+        held_piece,
+        hold_panel.centerx - (5 * hold_cell_size) // 2,
+        hold_panel.y + 40,
+        hold_cell_size,
+    )
 
     def draw_label(text, y, font=body_font, color=TEXT):
         rendered = font.render(text, True, color)
@@ -344,12 +446,10 @@ def draw_cross_board(
     draw_label(f"分數  {status['score']}", 68)
     draw_label(f"消行  {status['lines']}", 94)
     draw_label(f"等級  {status['level']}", 120)
-    draw_label("暫存 (C)", 160, small_font, MUTED_TEXT)
+    draw_label("下一顆", 160, small_font, MUTED_TEXT)
     mini_cell = max(8, min(16, (panel_width - 24) // 5))
-    _draw_piece_preview(screen, held_piece, panel_x + 10, 184, mini_cell)
-    draw_label("下一顆", 256, small_font, MUTED_TEXT)
-    _draw_piece_preview(screen, next_piece, panel_x + 10, 280, mini_cell)
-    controls_y = 360
+    _draw_piece_preview(screen, next_piece, panel_x + 10, 184, mini_cell)
+    controls_y = 280
     draw_label("操作", controls_y, small_font, MUTED_TEXT)
     controls = (
         "← → 移動",
@@ -482,4 +582,82 @@ def draw_cross_board(
             MUTED_TEXT,
             (center[0], center[1] + cell_size * 2),
         )
+
+
+def animate_world_rotation(
+    screen,
+    before_board,
+    after_board,
+    *,
+    score_status,
+    held_piece,
+    next_piece,
+    duration_ms=1000,
+    direction="R",
+):
+    if duration_ms <= 0:
+        raise ValueError("旋轉動畫時間必須大於 0")
+    if direction not in ("L", "R"):
+        raise ValueError("direction 必須是 'L' 或 'R'")
+
+    transition_started = pygame.time.get_ticks()
+    snapshot = pygame.Surface(screen.get_size(), pygame.SRCALPHA)
+    draw_cross_board(
+        snapshot,
+        before_board,
+        score_status=score_status,
+        held_piece=held_piece,
+        next_piece=next_piece,
+    )
+    offset_x, offset_y, _, board_width, board_height, _ = _get_board_layout(
+        screen.get_size(), before_board
+    )
+    board_rect = pygame.Rect(offset_x, offset_y, board_width, board_height)
+    board_snapshot = snapshot.subsurface(board_rect).copy()
+
+    animation_started = pygame.time.get_ticks()
+    clock = pygame.time.Clock()
+    rotation_sign = -1 if direction == "R" else 1
+
+    while True:
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                return None
+
+        elapsed = pygame.time.get_ticks() - animation_started
+        progress = min(1.0, elapsed / duration_ms)
+        eased_progress = (1 - math.cos(math.pi * progress)) / 2
+
+        draw_cross_board(
+            screen,
+            after_board,
+            score_status=score_status,
+            held_piece=held_piece,
+            next_piece=next_piece,
+        )
+        rotated_board = pygame.transform.rotozoom(
+            board_snapshot,
+            rotation_sign * 90 * eased_progress,
+            1,
+        )
+        previous_clip = screen.get_clip()
+        screen.set_clip(board_rect)
+        screen.fill(BACKGROUND, board_rect)
+        screen.blit(rotated_board, rotated_board.get_rect(center=board_rect.center))
+        screen.set_clip(previous_clip)
+        pygame.display.flip()
+
+        if progress >= 1:
+            break
+        clock.tick(60)
+
+    draw_cross_board(
+        screen,
+        after_board,
+        score_status=score_status,
+        held_piece=held_piece,
+        next_piece=next_piece,
+    )
+    pygame.display.flip()
+    return pygame.time.get_ticks() - transition_started
 
