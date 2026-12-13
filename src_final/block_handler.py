@@ -22,6 +22,16 @@ ID_TO_COLOR = {
     7: (229, 145, 65),
 }
 
+SHAPES_MATRIX = {
+    1: [[0, 0, 0, 0], [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]],
+    2: [[1, 1], [1, 1]],
+    3: [[0, 1, 0], [1, 1, 1], [0, 0, 0]],
+    4: [[0, 1, 1], [1, 1, 0], [0, 0, 0]],
+    5: [[1, 1, 0], [0, 1, 1], [0, 0, 0]],
+    6: [[1, 0, 0], [1, 1, 1], [0, 0, 0]],
+    7: [[0, 0, 1], [1, 1, 1], [0, 0, 0]],
+}
+
 PIECE_COLORS = {
     kind: ID_TO_COLOR[piece_id]
     for piece_id, kind in TYPE_ID_TO_KIND.items()
@@ -119,11 +129,25 @@ def get_piece_color(kind):
 
 
 def merge_piece(piece_code, board):
-    """確認方塊編碼並回傳不可變地合併後的棋盤副本。"""
+    """將編碼寫入形狀矩陣內的方塊格，並回傳編碼與新矩陣。"""
+    if not isinstance(board, list) or any(not isinstance(row, list) for row in board):
+        raise TypeError("board 必須是二維 list")
+    if board and any(len(row) != len(board[0]) for row in board):
+        raise ValueError("board 每一列必須有相同欄數")
+    if any(
+        not isinstance(cell, int)
+        or isinstance(cell, bool)
+        or cell not in (0, 1)
+        for row in board
+        for cell in row
+    ):
+        raise ValueError("形狀矩陣的格子必須是 0 或 1")
     decode_piece_code(piece_code)
-    if not isinstance(board, list):
-        raise TypeError("board 必須是二維串列")
-    return [row[:] for row in board]
+    merged_board = [
+        [piece_code if cell else 0 for cell in row]
+        for row in board
+    ]
+    return piece_code, merged_board
 
 
 def split_piece(piece_code, board):
@@ -140,23 +164,7 @@ def split_piece(piece_code, board):
 
 
 def delete_piece(piece_code, board):
-
-    # 確認傳入的是有效的方塊編碼
+    """舊名稱相容入口；切割邏輯集中於 split_piece。"""
     if not isinstance(piece_code, int) or piece_code <= 0:
         return piece_code, board
-
-    # 複製原始地圖，避免直接修改原始資料
-    new_board = [row[:] for row in board]
-
-    # 搜尋整張地圖
-    for row in range(len(new_board)):
-        for col in range(len(new_board[row])):
-
-            # 找出與指定完整編碼相同的位置
-            if new_board[row][col] == piece_code:
-
-                # 將指定方塊的位置清空
-                new_board[row][col] = 0
-
-    # 回傳原始編碼及刪除後的地圖
-    return piece_code, new_board
+    return split_piece(piece_code, board)
