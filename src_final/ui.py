@@ -1,4 +1,5 @@
 import math
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -19,7 +20,12 @@ BLOCK_IMAGE_FILES = {
     2: "固定方塊.png",
     3: "流沙方塊.png",
 }
-BLOCK_IMAGE_DIR = Path(__file__).resolve().parent.parent / "assets" / "圖檔"
+if getattr(sys, "frozen", False):
+    PROJECT_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+else:
+    PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+BLOCK_IMAGE_DIR = PROJECT_ROOT / "assets" / "圖檔"
 BACKGROUND_VIDEO = BLOCK_IMAGE_DIR / "背景.mp4"
 PAPER_IMAGE = BLOCK_IMAGE_DIR / "白紙.jpeg"
 WOODEN_BOARD_FILES = {

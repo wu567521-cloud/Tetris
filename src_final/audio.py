@@ -1,5 +1,6 @@
 import io
 import subprocess
+import sys
 from functools import lru_cache
 from pathlib import Path
 
@@ -7,12 +8,12 @@ import imageio_ffmpeg
 import pygame
 
 
-AUDIO_DIR = (
-    Path(__file__).resolve().parent.parent
-    / "assets"
-    / "音檔"
-    / "原始音檔"
-)
+if getattr(sys, "frozen", False):
+    PROJECT_ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+else:
+    PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+AUDIO_DIR = PROJECT_ROOT / "assets" / "音檔" / "原始音檔"
 OPENING_MUSIC = AUDIO_DIR / "-開場 -19.m4a"
 GAMEPLAY_MUSIC = AUDIO_DIR / "-輕快 -18.m4a"
 GAME_OVER_SOUND = AUDIO_DIR / "-失敗 -8.m4a"
